@@ -39,8 +39,9 @@
 | --- | --- | --- |
 | `yt-upload` | main의 `videos/**.yml` push, 매일 17:23 KST(`23 8 * * *` UTC), 수동 실행 | `youtube_id` 없는 매니페스트를 unlisted 업로드하고 기록 |
 | `yt-publish` | 매주 금 21:17 KST(`17 12 * * 5` UTC), 수동 실행 | 공개 주차가 된 unlisted 영상을 public 전환하고 `published_at` 기록 |
+| `yt-comments` | 매주 월 09:13 KST(`13 0 * * 1` UTC), 수동 실행 | 세 채널 공개·보류함 댓글 수집, 악플 신고·숨기기, 좋은 댓글 요약 ([`youtube-comments.md`](youtube-comments.md)) |
 | `yt-keepalive` | 매월 1일 12:41 KST(`41 3 1 * *` UTC), 수동 실행 | 예약 워크플로의 60일 무활동 잠금 방지 |
-| `yt-failure-issue` | 위 세 워크플로가 실패할 때 호출 | `[yt] <워크플로> 실패` 이슈 생성 또는 댓글 |
+| `yt-failure-issue` | 위 네 워크플로가 실패할 때 호출 | `[yt] <워크플로> 실패` 이슈 생성 또는 댓글 |
 | `yt-validate` | `videos/`, `scripts/yt/`, 워크플로 변경 PR과 main push | 매니페스트 검증과 단위 테스트 |
 
 ## 3. 실패·경고 확인

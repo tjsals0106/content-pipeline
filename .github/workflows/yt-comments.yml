@@ -1,0 +1,98 @@
+name: yt-comments
+
+# 매주 월요일 09:13 KST(00:13 UTC)에 세 채널의 공개·보류함 댓글을 수집한다.
+# - 악플(고신뢰)은 즉시 신고(markAsSpam) 및 숨기기(setModerationStatus=rejected) 처리한다.
+# - 좋은 댓글만 요약해 Step Summary, 아티팩트, 선택 웹훅(COMMENT_SUMMARY_WEBHOOK_URL)으로 전달한다.
+# - cron 실행은 저장소 변수 YT_COMMENTS_ENABLED=true일 때만 실제 조치하고, 그 전에는 dry_run으로 동작한다.
+on:
+  schedule:
+    - cron: '13 0 * * 1'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'true면 수집·분류·요약만 수행 (신고·숨기기·승인·웹훅 전송 없음)'
+        type: boolean
+        default: true
+      lookback_days:
+        description: '조회 기간(일, 1~30, 비우면 기본 7일)'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yt-comments
+  cancel-in-progress: false
+
+jobs:
+  comments:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DRY_RUN: ${{ github.event_name == 'schedule' && vars.YT_COMMENTS_ENABLED != 'true' || github.event_name != 'schedule' && inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: scripts/yt/package-lock.json
+
+      - run: npm ci
+        working-directory: scripts/yt
+
+      - name: 주간 댓글 정리 및 요약
+        id: comments
+        env:
+          YT_RESULT_FILE: ${{ runner.temp }}/yt-result.json
+          YT_COMMENTS_REPORT_FILE: ${{ runner.temp }}/yt-comments-summary.md
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_SEONMINMOV_REFRESH_TOKEN: ${{ secrets.YT_SEONMINMOV_REFRESH_TOKEN }}
+          YT_MELIV_REFRESH_TOKEN: ${{ secrets.YT_MELIV_REFRESH_TOKEN }}
+          YT_VIRIDITAS_REFRESH_TOKEN: ${{ secrets.YT_VIRIDITAS_REFRESH_TOKEN }}
+          YT_CHANNEL_ID_SEONMIN_MOV: ${{ vars.YT_CHANNEL_ID_SEONMIN_MOV }}
+          YT_CHANNEL_ID_MELIV_MUSIC: ${{ vars.YT_CHANNEL_ID_MELIV_MUSIC }}
+          YT_CHANNEL_ID_VIRIDITAS_WORSHIP: ${{ vars.YT_CHANNEL_ID_VIRIDITAS_WORSHIP }}
+          COMMENT_LOOKBACK_DAYS: ${{ inputs.lookback_days || vars.COMMENT_LOOKBACK_DAYS }}
+          COMMENT_MAX_ACTIONS: ${{ vars.COMMENT_MAX_ACTIONS }}
+          COMMENT_MAX_PAGES: ${{ vars.COMMENT_MAX_PAGES }}
+          COMMENT_BAN_AUTHOR: ${{ vars.COMMENT_BAN_AUTHOR }}
+          YT_AUTO_APPROVE_HELD_CHANNELS: ${{ vars.YT_AUTO_APPROVE_HELD_CHANNELS }}
+          COMMENT_LLM_PROVIDER: ${{ vars.COMMENT_LLM_PROVIDER }}
+          COMMENT_LLM_MODEL: ${{ vars.COMMENT_LLM_MODEL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GITHUB_MODELS_TOKEN: ${{ secrets.GITHUB_MODELS_TOKEN }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          COMMENT_SUMMARY_WEBHOOK_URL: ${{ secrets.COMMENT_SUMMARY_WEBHOOK_URL }}
+        run: node scripts/yt/comments.mjs
+
+      - name: 좋은 댓글 요약 아티팩트 업로드
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: yt-comments-summary-${{ github.run_id }}
+          path: ${{ runner.temp }}/yt-comments-summary.md
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: 로그 시트 전송
+        if: ${{ always() }}
+        env:
+          LOG_SHEET_WEBHOOK_URL: ${{ secrets.LOG_SHEET_WEBHOOK_URL }}
+          YT_RESULT_FILE: ${{ runner.temp }}/yt-result.json
+          STEP_OUTCOME: ${{ steps.comments.outcome }}
+        run: node scripts/yt/log-sheet.mjs
+
+  report-failure:
+    needs: comments
+    if: ${{ failure() }}
+    permissions:
+      issues: write
+    uses: ./.github/workflows/yt-failure-issue.yml

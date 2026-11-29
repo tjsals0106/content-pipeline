@@ -110,7 +110,7 @@ v0.4 설치 완료, 1차 실행 테스트 성공. 메모가 채널에 매핑되�
 
 ## 유튜브 영상 파이프라인 (GitHub Actions)
 
-위 Apps Script 파이프라인과 별개로, `videos/` 매니페스트와 GitHub Actions로 세 채널(Seonmin MOV, Meliv Music, Viriditas Worship)에 영상을 unlisted 업로드하고 매주 금요일 21:17 KST에 public으로 전환한다. 설계와 운영은 [docs/youtube-pipeline.md](docs/youtube-pipeline.md) 참고.
+위 Apps Script 파이프라인과 별개로, `videos/` 매니페스트와 GitHub Actions로 세 채널(Seonmin MOV, Meliv Music, Viriditas Worship)에 영상을 unlisted 업로드하고 매주 금요일 21:17 KST에 public으로 전환한다. 설계와 운영은 [docs/youtube-pipeline.md](docs/youtube-pipeline.md) 참고. 또한 매주 월요일 09:13 KST에 세 채널의 공개·보류함 댓글을 정리해 악플을 신고·숨기기하고 좋은 댓글만 요약하는 파이프라인은 [docs/youtube-comments.md](docs/youtube-comments.md)를 본다.
 
 ### 리프레시 토큰 재발급
 
