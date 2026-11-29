@@ -65,7 +65,6 @@ function makeMockFetch({
   channels = { tok_sm: { id: 'UC_SM', title: 'Seonmin MOV' } },
   published = {},
   held = {},
-  onSpam = () => emptyRes(204),
   onModerate = () => emptyRes(204),
   onLlm = null,
   onWebhook = () => new Response('ok', { status: 200 }),
@@ -94,10 +93,6 @@ function makeMockFetch({
       if (status === 'heldForReview' && onHeldError) return onHeldError(chId);
       const list = status === 'heldForReview' ? (held[chId] ?? []) : (published[chId] ?? []);
       return jsonRes({ items: list });
-    }
-    if (u.includes('/youtube/v3/comments/markAsSpam')) {
-      const id = new URL(u).searchParams.get('id');
-      return onSpam(id);
     }
     if (u.includes('/youtube/v3/comments/setModerationStatus')) {
       const parsed = new URL(u);
@@ -197,8 +192,7 @@ test('dry_run 기본값: 수집·분류·요약만 수행하고 신고·숨기�
   assert.equal(calls.some((c) => c.url.includes('webhook.example.test')), false);
 });
 
-test('실제 실행: 악플은 신고+숨기기, 보류함 채널 댓글 수집 및 선택 자동 승인, 리포트에 악플 원문 미노출', async () => {
-  const spammed = [];
+test('실제 실행: 악플은 숨기기(markAsSpam 미호출), 보류함 채널 댓글 수집 및 선택 자동 승인, 리포트에 악플 원문 미노출', async () => {
   const moderated = [];
   const webhookPayloads = [];
   const reportFile = path.join(os.tmpdir(), `yt-comments-report-${Date.now()}.md`);
@@ -225,7 +219,6 @@ test('실제 실행: 악플은 신고+숨기기, 보류함 채널 댓글 수집 
         makeThread({ id: 'c_ml_held_good', author: '리스너', text: '음악 너무 힐링돼요 좋아요' }),
       ],
     },
-    onSpam: (id) => { spammed.push(id); return emptyRes(204); },
     onModerate: (id, status, banAuthor) => { moderated.push({ id, status, banAuthor }); return emptyRes(204); },
     onWebhook: (_u, init) => { webhookPayloads.push(JSON.parse(init.body)); return new Response('ok', { status: 200 }); },
   });
@@ -249,8 +242,8 @@ test('실제 실행: 악플은 신고+숨기기, 보류함 채널 댓글 수집 
 
   assert.equal(code, 0);
   assert.equal(calls.some((c) => c.url.includes('/search')), false);
-  // 채널 본인 댓글(c_owner)은 무시되고, 공개/보류함 악플 2건만 신고+숨김
-  assert.deepEqual(spammed, ['c_bad_pub', 'c_bad_held']);
+  assert.equal(calls.some((c) => c.url.includes('markAsSpam')), false);
+  // 채널 본인 댓글(c_owner)은 무시되고, 공개/보류함 악플 2건만 숨김
   assert.deepEqual(moderated, [
     { id: 'c_bad_pub', status: 'rejected', banAuthor: 'true' },
     { id: 'c_bad_held', status: 'rejected', banAuthor: 'true' },
@@ -277,7 +270,7 @@ test('실제 실행: 악플은 신고+숨기기, 보류함 채널 댓글 수집 
 });
 
 test('COMMENT_MAX_ACTIONS 상한 도달 시 초과 조치 이월', async () => {
-  const spammed = [];
+  const hidden = [];
   const { fetchImpl } = makeMockFetch({
     published: {
       UC_SM: [
@@ -286,7 +279,7 @@ test('COMMENT_MAX_ACTIONS 상한 도달 시 초과 조치 이월', async () => {
         makeThread({ id: 'b3', text: '씨발 3' }),
       ],
     },
-    onSpam: (id) => { spammed.push(id); return emptyRes(204); },
+    onModerate: (id) => { hidden.push(id); return emptyRes(204); },
   });
 
   const code = await runComments({
@@ -302,7 +295,7 @@ test('COMMENT_MAX_ACTIONS 상한 도달 시 초과 조치 이월', async () => {
   });
 
   assert.equal(code, 0);
-  assert.deepEqual(spammed, ['b1', 'b2']);
+  assert.deepEqual(hidden, ['b1', 'b2']);
 });
 
 test('quotaExceeded(403)는 재시도 없이 즉시 전체 중단하고 exit 1', async () => {
@@ -316,8 +309,10 @@ test('quotaExceeded(403)는 재시도 없이 즉시 전체 중단하고 exit 1',
       UC_SM: [makeThread({ id: 'b1', text: '씨발 악플' })],
       UC_ML: [makeThread({ id: 'b2', text: '씨발 악플2' })],
     },
-    onSpam: () => jsonRes({ error: { errors: [{ reason: 'quotaExceeded' }], message: 'quota' } }, 403),
-    onModerate: () => { moderateCalled += 1; return emptyRes(204); },
+    onModerate: () => {
+      moderateCalled += 1;
+      return jsonRes({ error: { errors: [{ reason: 'quotaExceeded' }], message: 'quota' } }, 403);
+    },
   });
 
   const code = await runComments({
@@ -333,7 +328,7 @@ test('quotaExceeded(403)는 재시도 없이 즉시 전체 중단하고 exit 1',
   });
 
   assert.equal(code, 1);
-  assert.equal(moderateCalled, 0);
+  assert.equal(moderateCalled, 1);
 });
 
 test('insufficientPermissions(403) 시 youtube.force-ssl 재발급 안내 포함해 실패', async () => {

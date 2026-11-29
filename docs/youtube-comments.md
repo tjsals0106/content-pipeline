@@ -10,15 +10,15 @@
 2. 세 채널의 **공개 댓글(`published`)**과 **보류함 댓글(`heldForReview`)**을 모두 수집한다(모든 댓글을 보류로 설정한 채널 포함). 채널 소유자 본인이 작성한 댓글·답글은 제외한다.
 3. 댓글을 `abusive`(악플·스팸) / `positive`(좋은 댓글) / `neutral`(일반)로 분류한다.
    - 기본은 무료 규칙 기반 필터로 동작하며, 무료 티어 LLM 키(`GEMINI_API_KEY`, `GROQ_API_KEY`, `GITHUB_MODELS_TOKEN`, `OPENROUTER_API_KEY` 중 하나)를 등록하면 LLM 분류와 한국어 요약이 자동으로 켜진다.
-4. 고신뢰 악플(`abusive` + `high`)은 즉시 **신고(`comments.markAsSpam`) + 숨기기(`comments.setModerationStatus=rejected`)** 처리한다.
-   - YouTube Data API v3는 별도 혐오/괴롭힘 카테고리 신고 엔드포인트를 제공하지 않으므로 공식 신고 API인 `comments.markAsSpam`을 사용한다.
+4. 고신뢰 악플(`abusive` + `high`)은 즉시 **숨기기(`comments.setModerationStatus=rejected`)** 처리한다.
+   - YouTube Data API v3는 `comments.markAsSpam`이 폐기되었고 별도 혐오/괴롭힘 신고 엔드포인트가 없으므로, 공식 모더레이션 API인 `comments.setModerationStatus(rejected)`로 즉시 숨긴다.
    - 저장소 변수 `COMMENT_BAN_AUTHOR=true`를 설정하면 작성자 숨기기(`banAuthor=true`)까지 함께 적용한다(기본값 `false`).
 5. **보류함(`heldForReview`) 정상 댓글**은 기본으로 보류함에 유지하고 좋은 댓글 요약에 `[보류함]`으로 표시한다. 자동 승인을 원하는 채널은 저장소 변수 `YT_AUTO_APPROVE_HELD_CHANNELS`에 등록하면 `published`로 전환하고 `[보류함→승인]`으로 표시한다.
 6. **좋은 댓글만 요약**해 GitHub Actions Step Summary, 30일 보관 아티팩트(`yt-comments-summary-<run_id>.md`), 선택 웹훅(`COMMENT_SUMMARY_WEBHOOK_URL`)으로 전달한다. 공개 레포이므로 악플 원문은 로그·요약에 남기지 않는다.
 
 ## 2. OAuth 스코프 (중요)
 
-댓글 보류함 조회(`moderationStatus=heldForReview`), 신고(`comments.markAsSpam`), 숨기기/승인(`comments.setModerationStatus`)에는 **`https://www.googleapis.com/auth/youtube.force-ssl`** 스코프가 필수다.
+댓글 보류함 조회(`moderationStatus=heldForReview`), 숨기기/승인(`comments.setModerationStatus`)에는 **`https://www.googleapis.com/auth/youtube.force-ssl`** 스코프가 필수다.
 
 - `scripts/yt/lib/google.mjs`의 `SCOPES.youtube`에 `youtube.force-ssl`이 포함되어 있다.
 - 기존 영상 업로드·공개용으로 발급했던 채널 토큰(`YT_SEONMINMOV_REFRESH_TOKEN`, `YT_MELIV_REFRESH_TOKEN`, `YT_VIRIDITAS_REFRESH_TOKEN`)에 이 스코프가 없으면 `HTTP 403 (insufficientPermissions)`로 실패한다.
@@ -65,11 +65,10 @@ YT_CLIENT_ID=... YT_CLIENT_SECRET=... node scripts/yt/get-refresh-token.mjs --sc
 | --- | --- | --- |
 | `channels.list` | 1 | 채널 ID 확인 |
 | `commentThreads.list` | 1 | 채널 전체 공개/보류함 댓글 수집 (`allThreadsRelatedToChannelId`) |
-| `comments.markAsSpam` | 50 | 악플 신고 |
-| `comments.setModerationStatus` | 50 | 악플 숨기기(`rejected`) 또는 보류함 승인(`published`) |
+| `comments.setModerationStatus` | 50 | 악플 숨기기(`rejected`, 선택 시 `banAuthor=true`) 또는 보류함 승인(`published`) |
 
-- 악플 1건 처리(신고 + 숨기기)는 100 units, 보류함 1건 승인은 50 units다.
-- `COMMENT_MAX_ACTIONS` 기본 상한 50건으로 1회 실행 최대 쿼터를 5,000 units 이내로 방어한다.
+- 악플 1건 숨기기 또는 보류함 1건 승인은 각 50 units다.
+- `COMMENT_MAX_ACTIONS` 기본 상한 50건으로 1회 실행 최대 쿼터를 2,500 units 이내로 방어한다.
 - `quotaExceeded`(403)가 발생하면 재시도하지 않고 즉시 실행 전체를 중단하며, 실패 이슈(`[yt] yt-comments 실패`)가 자동으로 열린다.
 
 ## 5. 운영 시작 절차

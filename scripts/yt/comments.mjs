@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 주 1회 세 채널(Seonmin MOV, Meliv Music, Viriditas Worship)의 공개·보류함 댓글을 수집한다.
-// - 악플(고신뢰)은 즉시 신고(comments.markAsSpam) 및 숨기기(comments.setModerationStatus=rejected) 처리한다.
+// - 악플(고신뢰)은 즉시 숨기기(comments.setModerationStatus=rejected, 선택 시 작성자 숨기기 포함) 처리한다.
 // - 모든 댓글이 보류(heldForReview)로 설정된 채널도 함께 수집하며, 선택 변수(YT_AUTO_APPROVE_HELD_CHANNELS)에 지정된 채널은 정상 댓글을 자동 승인한다.
 // - 좋은 댓글만 요약해 Step Summary, 선택 리포트 파일, 선택 웹훅(COMMENT_SUMMARY_WEBHOOK_URL)으로 전달한다.
 import fs from 'node:fs';
@@ -10,7 +10,6 @@ import { QuotaExceededError, getAccessToken } from './lib/google.mjs';
 import {
   getMyChannel,
   listChannelCommentThreads,
-  markCommentAsSpam,
   setCommentModerationStatus,
 } from './lib/youtube.mjs';
 import { classifyChannelComments } from './lib/comment-classifier.mjs';
@@ -114,15 +113,15 @@ function buildReports({
     `## yt-comments${dryRun ? ' (dry_run)' : ''}`,
     '',
     `- 기준 주차(KST): ${week} (최근 ${lookbackDays}일)`,
-    `- 악플 처리: 신고(markAsSpam) + 숨기기(rejected${banAuthor ? ', 작성자 숨기기 포함' : ''})`,
+    `- 악플 처리: 숨기기(setModerationStatus=rejected${banAuthor ? ', 작성자 숨기기 포함' : ''})`,
     `- 보류함 정상 댓글 자동 승인 채널: ${autoApproveChannels.size ? [...autoApproveChannels].join(', ') : '없음 (보류함 유지·요약 포함)'}`,
-    `- 추정 쿼터 사용: ${units} units (channels.list·commentThreads.list 1, markAsSpam·setModerationStatus 각 50)`,
+    `- 추정 쿼터 사용: ${units} units (channels.list·commentThreads.list 1, setModerationStatus 50)`,
   ];
   if (quotaError) lines.push(`- **쿼터 초과로 중단**: ${quotaError.message}`);
   lines.push(
     '',
     markdownTable(
-      ['채널', '수집 (공개/보류)', '악플 신고·숨김', '보류함 승인', '좋은 댓글', '분류', '결과', '비고'],
+      ['채널', '수집 (공개/보류)', '악플 숨김', '보류함 승인', '좋은 댓글', '분류', '결과', '비고'],
       tableRows,
     ),
   );
@@ -296,26 +295,15 @@ export async function runComments({ env = process.env, fetchImpl = fetch, now = 
           actionsUsed += 1;
           if (dryRun) {
             abusiveHandled += 1;
-            console.log(`[${ch.name}] [dry_run] 악플 신고·숨김 예정: ${c.id} (${cls.reason})`);
+            console.log(`[${ch.name}] [dry_run] 악플 숨김 예정: ${c.id} (${cls.reason})`);
             continue;
-          }
-
-          let spamOk = true;
-          try {
-            await markCommentAsSpam(token, c.id, { fetchImpl });
-            units += 50;
-          } catch (e) {
-            if (e instanceof QuotaExceededError) throw e;
-            spamOk = false;
-            channelFailures += 1;
-            console.error(`[${ch.name}] 댓글 신고 실패(${c.id}): ${formatScopeHint(e)}`);
           }
 
           try {
             await setCommentModerationStatus(token, c.id, 'rejected', { banAuthor, fetchImpl });
             units += 50;
             abusiveHandled += 1;
-            console.log(`[${ch.name}] 악플 ${spamOk ? '신고·' : ''}숨김 완료: ${c.id} (${cls.reason})`);
+            console.log(`[${ch.name}] 악플 숨김 완료: ${c.id} (${cls.reason})`);
           } catch (e) {
             if (e instanceof QuotaExceededError) throw e;
             channelFailures += 1;

@@ -250,17 +250,8 @@ export async function listChannelCommentThreads(
   return { comments, pagesFetched, truncated };
 }
 
-// comments.markAsSpam (50 units, youtube.force-ssl 필요)
-export async function markCommentAsSpam(token, commentId, { fetchImpl = fetch } = {}) {
-  const params = new URLSearchParams({ id: commentId });
-  const res = await fetchImpl(`${API}/comments/markAsSpam?${params}`, {
-    method: 'POST',
-    headers: auth(token),
-  });
-  if (!res.ok) throw await apiErrorFromResponse(res, 'comments.markAsSpam');
-}
-
 // comments.setModerationStatus (50 units, youtube.force-ssl 필요)
+// 참고: comments.markAsSpam은 YouTube Data API v3에서 2020년 폐기되어 호출하지 않는다.
 // moderationStatus: 'published' | 'heldForReview' | 'rejected'
 // banAuthor: true면 채널에서 작성자 숨기기 (moderationStatus === 'rejected'일 때만 유효)
 export async function setCommentModerationStatus(
