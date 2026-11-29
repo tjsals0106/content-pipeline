@@ -417,39 +417,52 @@ test('insufficientPermissions(403) 시 youtube.force-ssl 재발급 안내 포함
   fs.rmSync(reportFile, { force: true });
 });
 
-test('LLM(gemini) 분류: medium abusive는 confidence 유지해 자동 숨김·보류함 자동 승인 모두 방지, LLM 실패 시 규칙 폴백', async () => {
+test('LLM(gemini) 분류: 댓글별 독립 호출(ID·타 댓글 미포함), medium abusive 보류 유지, LLM 실패 시 규칙 폴백', async () => {
   const comments = [
-    { id: '1', text: '목소리가 너무 별로네요 그냥 접으세요', moderationStatus: 'published' },
-    { id: '2', text: '편집이 조금 아쉽네요', moderationStatus: 'heldForReview' },
-    { id: '3', text: '영상 볼 때마다 힘이 납니다', moderationStatus: 'published' },
+    { id: 'cid_1', text: '목소리가 너무 별로네요 그냥 접으세요', moderationStatus: 'published' },
+    { id: 'cid_2', text: '편집이 조금 아쉽네요', moderationStatus: 'heldForReview' },
+    { id: 'cid_3', text: '영상 볼 때마다 힘이 납니다', moderationStatus: 'published' },
   ];
 
+  const llmRequests = [];
   const llmOk = await classifyChannelComments('Seonmin MOV', comments, {
     env: { GEMINI_API_KEY: 'test-key' },
-    fetchImpl: async () => jsonRes({
-      candidates: [{
-        content: {
-          parts: [{
-            text: JSON.stringify({
-              classifications: [
-                { id: '1', label: 'abusive', confidence: 'high', reason: '인신공격/비하' },
-                { id: '2', label: 'abusive', confidence: 'medium', reason: '비판적 의견' },
-                { id: '3', label: 'positive', confidence: 'high', reason: '응원' },
-              ],
-              positive_summary: '시청자들이 영상에서 큰 힘을 얻었다는 응원을 남겼습니다.',
-            }),
-          }],
-        },
-      }],
-    }),
+    fetchImpl: async (_u, init) => {
+      const body = JSON.parse(init.body);
+      const userText = body.contents[0].parts[0].text;
+      llmRequests.push({ system: body.systemInstruction.parts[0].text, user: userText });
+
+      // 요약 요청인 경우
+      if (body.systemInstruction.parts[0].text.includes('요약기')) {
+        return jsonRes({
+          candidates: [{ content: { parts: [{ text: JSON.stringify({ positive_summary: '시청자들이 영상에서 큰 힘을 얻었다는 응원을 남겼습니다.' }) }] } }],
+        });
+      }
+      // 개별 분류 요청에는 댓글 ID나 다른 댓글 원문이 포함되지 않아야 함
+      assert.equal(userText.includes('cid_1'), false);
+      assert.equal(userText.includes('cid_2'), false);
+      assert.equal(userText.includes('cid_3'), false);
+
+      const parsed = JSON.parse(userText);
+      const verdict = parsed.text.includes('접으세요')
+        ? { label: 'abusive', confidence: 'high', reason: '인신공격/비하' }
+        : parsed.text.includes('아쉽네요')
+          ? { label: 'abusive', confidence: 'medium', reason: '비판적 의견' }
+          : { label: 'positive', confidence: 'high', reason: '응원' };
+      return jsonRes({
+        candidates: [{ content: { parts: [{ text: JSON.stringify(verdict) }] } }],
+      });
+    },
   });
 
+  // 3건 개별 분류 + 1건 긍정 요약 = 총 4회 호출
+  assert.equal(llmRequests.length, 4);
   assert.equal(llmOk.mode, 'gemini');
-  assert.equal(llmOk.classifications.get('1').label, 'abusive');
-  assert.equal(llmOk.classifications.get('1').confidence, 'high');
-  assert.equal(llmOk.classifications.get('2').label, 'abusive');
-  assert.equal(llmOk.classifications.get('2').confidence, 'medium');
-  assert.equal(llmOk.classifications.get('3').label, 'positive');
+  assert.equal(llmOk.classifications.get('cid_1').label, 'abusive');
+  assert.equal(llmOk.classifications.get('cid_1').confidence, 'high');
+  assert.equal(llmOk.classifications.get('cid_2').label, 'abusive');
+  assert.equal(llmOk.classifications.get('cid_2').confidence, 'medium');
+  assert.equal(llmOk.classifications.get('cid_3').label, 'positive');
   assert.ok(llmOk.positiveSummary.includes('큰 힘을 얻었다'));
 
   // 보류함 댓글이 medium abusive이면 자동 승인 채널에서도 공개(published)하거나 숨기지 않고 보류 유지
@@ -463,10 +476,7 @@ test('LLM(gemini) 분류: medium abusive는 confidence 유지해 자동 숨김·
       candidates: [{
         content: {
           parts: [{
-            text: JSON.stringify({
-              classifications: [{ id: 'h_suspect', label: 'abusive', confidence: 'medium', reason: '악플 의심' }],
-              positive_summary: '',
-            }),
+            text: JSON.stringify({ label: 'abusive', confidence: 'medium', reason: '악플 의심' }),
           }],
         },
       }],
