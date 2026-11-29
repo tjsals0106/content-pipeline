@@ -179,7 +179,7 @@ const VALID_CONFIDENCE = new Set(['high', 'medium', 'low']);
 export async function classifyChannelComments(
   channelName,
   comments,
-  { env = process.env, fetchImpl = fetch, maxLlmComments = 30 } = {},
+  { env = process.env, fetchImpl = fetch, maxLlmComments = 30, prioritizeHeld = false } = {},
 ) {
   const results = new Map();
   for (const c of comments) results.set(c.id, classifyByRules(c));
@@ -207,11 +207,20 @@ export async function classifyChannelComments(
   let llmUsed = false;
   let llmCalls = 0;
 
-  // 보류함 댓글은 자동 승인 판단에 직결되므로 공개 댓글보다 먼저 LLM 예산을 배정한다.
-  const orderedForLlm = [
-    ...comments.filter((c) => c.moderationStatus === 'heldForReview'),
-    ...comments.filter((c) => c.moderationStatus !== 'heldForReview'),
-  ];
+  // 자동 승인이 꺼진 채널은 공개 댓글을 우선 검토해 보류함 백로그가 공개 악플 검토를 막지 않게 하고,
+  // 자동 승인이 켜진 채널은 공개·보류 댓글을 번갈아 배정해 양쪽 모두 굶지 않게 한다.
+  const pubList = comments.filter((c) => c.moderationStatus !== 'heldForReview');
+  const heldList = comments.filter((c) => c.moderationStatus === 'heldForReview');
+  const orderedForLlm = [];
+  if (prioritizeHeld) {
+    const maxLen = Math.max(pubList.length, heldList.length);
+    for (let i = 0; i < maxLen; i += 1) {
+      if (i < heldList.length) orderedForLlm.push(heldList[i]);
+      if (i < pubList.length) orderedForLlm.push(pubList[i]);
+    }
+  } else {
+    orderedForLlm.push(...pubList, ...heldList);
+  }
 
   // 프롬프트 인젝션으로 다른 시청자 댓글의 모더레이션을 조작할 수 없도록
   // 댓글 1건씩 독립 요청(다른 댓글 원문·댓글 ID 미포함)으로 분류한다.

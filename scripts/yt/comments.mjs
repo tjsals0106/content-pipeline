@@ -279,6 +279,7 @@ export async function runComments({ env = process.env, fetchImpl = fetch, now = 
       const { classifications, positiveSummary, mode, llmConfigured } = await classifyChannelComments(ch.name, comments, {
         env,
         fetchImpl,
+        prioritizeHeld: autoApproveChannels.has(key),
       });
 
       let abusiveHandled = 0;

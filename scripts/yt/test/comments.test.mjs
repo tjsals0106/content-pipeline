@@ -534,6 +534,32 @@ test('LLM(gemini) 분류: 댓글별 독립 호출(ID·타 댓글 미포함), med
   assert.equal(codeErr, 0);
   assert.deepEqual(moderatedOnLlmErr, []);
 
+  // 자동 승인 미설정 채널에서는 보류함 백로그가 많아도 공개 댓글이 LLM 예산을 먼저 사용
+  const reviewedOrder = [];
+  const budgetRes = await classifyChannelComments(
+    'Seonmin MOV',
+    [
+      { id: 'h1', text: '보류 댓글 1', moderationStatus: 'heldForReview' },
+      { id: 'h2', text: '보류 댓글 2', moderationStatus: 'heldForReview' },
+      { id: 'p1', text: '공개 댓글 1', moderationStatus: 'published' },
+    ],
+    {
+      env: { GEMINI_API_KEY: 'test-key' },
+      maxLlmComments: 1,
+      prioritizeHeld: false,
+      fetchImpl: async (_u, init) => {
+        const body = JSON.parse(init.body);
+        reviewedOrder.push(JSON.parse(body.contents[0].parts[0].text).text);
+        return jsonRes({
+          candidates: [{ content: { parts: [{ text: JSON.stringify({ label: 'neutral', confidence: 'medium', reason: '일반' }) }] } }],
+        });
+      },
+    },
+  );
+  assert.deepEqual(reviewedOrder, ['공개 댓글 1']);
+  assert.equal(budgetRes.classifications.get('p1').source, 'gemini');
+  assert.equal(budgetRes.classifications.get('h1').source, 'rules');
+
   // LLM 실패 시 규칙 기반으로 폴백
   const llmFail = await classifyChannelComments('Seonmin MOV', [
     { id: 'a', text: '씨발 욕설', moderationStatus: 'published' },
