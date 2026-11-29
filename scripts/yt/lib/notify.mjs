@@ -2,12 +2,23 @@
 // 시크릿이 없으면 조용히 건너뛰고, 전송 실패도 워크플로를 실패시키지 않는다(경고만).
 // URL은 로그에 출력하지 않는다.
 
+function escapeSlackMrkdwn(text) {
+  return String(text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/@(everyone|here|channel)\b/gi, '@\u200b$1');
+}
+
 function buildWebhookBody(url, report) {
   if (/^https:\/\/(?:discord\.com|discordapp\.com)\/api\/webhooks\//i.test(url)) {
-    return { content: report.shortText.slice(0, 1950) };
+    return {
+      content: report.shortText.slice(0, 1950),
+      allowed_mentions: { parse: [] },
+    };
   }
   if (/^https:\/\/hooks\.slack\.com\//i.test(url)) {
-    return { text: report.shortText };
+    return { text: escapeSlackMrkdwn(report.shortText) };
   }
   return {
     source: 'content-pipeline-yt-comments',

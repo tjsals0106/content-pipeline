@@ -511,8 +511,15 @@ test('LLM(gemini) 분류: 댓글별 독립 호출(ID·타 댓글 미포함), med
   assert.equal(llmFail.classifications.get('b').label, 'positive');
 });
 
-test('sendCommentSummary: URL 미설정 스킵, Discord/Slack 포맷, 오류 시 failed 반환', async () => {
-  const report = { week: '2026-W48', generatedAt: '2026-11-29T00:00:00Z', dryRun: false, shortText: '요약 본문', markdown: '# 요약', channels: [] };
+test('sendCommentSummary: URL 미설정 스킵, Discord/Slack 멘션 차단 포맷, 오류 시 failed 반환', async () => {
+  const report = {
+    week: '2026-W48',
+    generatedAt: '2026-11-29T00:00:00Z',
+    dryRun: false,
+    shortText: '요약 본문 @everyone <!channel> <@U12345>',
+    markdown: '# 요약',
+    channels: [],
+  };
   assert.equal(await sendCommentSummary({ env: {}, report }), 'skipped');
 
   let discordBody;
@@ -521,7 +528,8 @@ test('sendCommentSummary: URL 미설정 스킵, Discord/Slack 포맷, 오류 시
     fetchImpl: async (_u, init) => { discordBody = JSON.parse(init.body); return new Response(null, { status: 204 }); },
     report,
   }), 'sent');
-  assert.equal(discordBody.content, '요약 본문');
+  assert.equal(discordBody.content, report.shortText);
+  assert.deepEqual(discordBody.allowed_mentions, { parse: [] });
 
   let slackBody;
   assert.equal(await sendCommentSummary({
@@ -529,7 +537,11 @@ test('sendCommentSummary: URL 미설정 스킵, Discord/Slack 포맷, 오류 시
     fetchImpl: async (_u, init) => { slackBody = JSON.parse(init.body); return new Response('ok', { status: 200 }); },
     report,
   }), 'sent');
-  assert.equal(slackBody.text, '요약 본문');
+  assert.equal(slackBody.text.includes('<!channel>'), false);
+  assert.equal(slackBody.text.includes('<@U12345>'), false);
+  assert.equal(slackBody.text.includes('@everyone'), false);
+  assert.ok(slackBody.text.includes('&lt;!channel&gt;'));
+  assert.ok(slackBody.text.includes('&lt;@U12345&gt;'));
 
   assert.equal(await sendCommentSummary({
     env: { COMMENT_SUMMARY_WEBHOOK_URL: 'https://webhook.example.test/fail' },
