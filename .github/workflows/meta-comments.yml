@@ -1,0 +1,85 @@
+# 주 1회 Instagram · Facebook 페이지 댓글을 수집해
+# 악플은 숨기기(기본) 또는 삭제하고 좋은 댓글만 요약해 리포트/웹훅으로 전달한다.
+# META_COMMENTS_ENABLED 변수가 'true'가 아니면 스케줄은 dry_run으로만 돈다.
+name: meta-comments
+
+on:
+  schedule:
+    # 매주 월요일 09:23 KST (00:23 UTC)
+    - cron: '23 0 * * 1'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '실제 숨김·삭제/웹훅 없이 분류·요약만 확인 (true/false)'
+        type: boolean
+        default: true
+      abuse_action:
+        description: '악플 처리 방식 (hide | delete, 비우면 vars.META_ABUSE_ACTION 또는 hide)'
+        type: string
+        default: ''
+      lookback_days:
+        description: '조회 기간(일, 1~30, 비우면 vars.META_LOOKBACK_DAYS 또는 7)'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: meta-comments
+  cancel-in-progress: false
+
+jobs:
+  comments:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+
+      - name: 주간 인스타·페북 댓글 정리 및 요약
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || vars.META_COMMENTS_ENABLED != 'true' }}
+          META_API_VERSION: ${{ vars.META_API_VERSION }}
+          META_ABUSE_ACTION: ${{ github.event_name == 'workflow_dispatch' && inputs.abuse_action != '' && inputs.abuse_action || vars.META_ABUSE_ACTION }}
+          META_LOOKBACK_DAYS: ${{ github.event_name == 'workflow_dispatch' && inputs.lookback_days != '' && inputs.lookback_days || vars.META_LOOKBACK_DAYS }}
+          META_MAX_POSTS: ${{ vars.META_MAX_POSTS }}
+          META_MAX_ACTIONS: ${{ vars.META_MAX_ACTIONS }}
+          META_COMMENT_REPORT_FILE: ${{ runner.temp }}/meta-comments-report.md
+          IG_TOKEN_ON: ${{ secrets.IG_TOKEN_ON }}
+          IG_TOKEN_OFF: ${{ secrets.IG_TOKEN_OFF }}
+          IG_TOKEN_MELIV: ${{ secrets.IG_TOKEN_MELIV }}
+          IG_TOKEN_VIRIDITAS: ${{ secrets.IG_TOKEN_VIRIDITAS }}
+          IG_ON_USER_ID: ${{ vars.IG_ON_USER_ID }}
+          IG_OFF_USER_ID: ${{ vars.IG_OFF_USER_ID }}
+          IG_MELIV_USER_ID: ${{ vars.IG_MELIV_USER_ID }}
+          IG_VIRIDITAS_USER_ID: ${{ vars.IG_VIRIDITAS_USER_ID }}
+          FB_TOKEN_SEONMIN: ${{ secrets.FB_TOKEN_SEONMIN }}
+          FB_TOKEN_MELIV: ${{ secrets.FB_TOKEN_MELIV }}
+          FB_TOKEN_VIRIDITAS: ${{ secrets.FB_TOKEN_VIRIDITAS }}
+          FB_PAGE_ID_SEONMIN: ${{ vars.FB_PAGE_ID_SEONMIN }}
+          FB_PAGE_ID_MELIV: ${{ vars.FB_PAGE_ID_MELIV }}
+          FB_PAGE_ID_VIRIDITAS: ${{ vars.FB_PAGE_ID_VIRIDITAS }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_MODEL: ${{ vars.GROQ_MODEL }}
+          GITHUB_MODELS_TOKEN: ${{ secrets.GITHUB_MODELS_TOKEN }}
+          GITHUB_MODELS_MODEL: ${{ vars.GITHUB_MODELS_MODEL }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL }}
+          META_SUMMARY_WEBHOOK_URL: ${{ secrets.META_SUMMARY_WEBHOOK_URL }}
+          COMMENT_SUMMARY_WEBHOOK_URL: ${{ secrets.COMMENT_SUMMARY_WEBHOOK_URL }}
+        run: node scripts/meta/comments.mjs
+
+      - name: 주간 인스타·페북 댓글 요약 리포트 아티팩트 업로드
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: meta-comments-report-${{ github.run_id }}
+          path: ${{ runner.temp }}/meta-comments-report.md
+          if-no-files-found: ignore
+          retention-days: 30
