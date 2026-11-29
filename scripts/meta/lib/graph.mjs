@@ -289,14 +289,11 @@ export async function listFacebookComments(
       apiCalls += 1;
 
       const items = res.data ?? [];
-      let allOlderThanSince = items.length > 0 && Boolean(sinceMs);
 
       for (const item of items) {
         const top = normalizeFacebookComment(item, { postId: post.id, postPermalink: post.permalink_url });
-        const topInWindow = !sinceMs || !top.createdAt || Date.parse(top.createdAt) >= sinceMs;
-        if (topInWindow) {
+        if (!sinceMs || !top.createdAt || Date.parse(top.createdAt) >= sinceMs) {
           comments.push(top);
-          allOlderThanSince = false;
         }
         for (const rep of item.comments?.data ?? []) {
           const reply = normalizeFacebookComment(rep, {
@@ -306,13 +303,12 @@ export async function listFacebookComments(
           });
           if (!sinceMs || !reply.createdAt || Date.parse(reply.createdAt) >= sinceMs) {
             comments.push(reply);
-            allOlderThanSince = false;
           }
         }
       }
 
       const nextAfter = res.paging?.cursors?.after;
-      if (!res.paging?.next || !nextAfter || allOlderThanSince) break;
+      if (!res.paging?.next || !nextAfter) break;
       after = nextAfter;
     }
   }
