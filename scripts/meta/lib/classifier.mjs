@@ -22,6 +22,8 @@ const POSITIVE_PATTERNS = [
   /[❤️🧡💛💚💙💜🤍🙏✨👏🥰😍😊🙌🎵🎶]/u,
 ];
 
+const NEGATIVE_GUARD_PATTERN = /(?:안\s*(?:됐|돼|되|좋|재밌|재미있|도움|감사|고마|멋|예쁘|힐링)|도움이?\s*(?:전혀\s*)?(?:안|없)|별로|최악|실망|노잼)/i;
+
 export function classifyByRules(comment) {
   const text = String(comment?.text ?? '').trim();
   if (!text) return { label: 'neutral', confidence: 'low', reason: '빈 댓글', source: 'rules' };
@@ -36,9 +38,11 @@ export function classifyByRules(comment) {
       return { label: 'abusive', confidence: 'high', reason: '욕설/비하 패턴', source: 'rules' };
     }
   }
-  for (const re of POSITIVE_PATTERNS) {
-    if (re.test(text)) {
-      return { label: 'positive', confidence: 'medium', reason: '응원/감사 표현', source: 'rules' };
+  if (!NEGATIVE_GUARD_PATTERN.test(text)) {
+    for (const re of POSITIVE_PATTERNS) {
+      if (re.test(text)) {
+        return { label: 'positive', confidence: 'medium', reason: '응원/감사 표현', source: 'rules' };
+      }
     }
   }
   return { label: 'neutral', confidence: 'medium', reason: '일반 댓글', source: 'rules' };
