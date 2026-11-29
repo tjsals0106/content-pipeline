@@ -111,7 +111,8 @@ function instagramPublish_(channel, title, body, meta, force) {
   // 2) 이미지 처리 대기 (JPEG은 보통 즉시 FINISHED)
   igWaitContainer_(label, token, container.id);
 
-  // 3) 발행
+  // 3) 발행 (컨테이너는 발행 전까지 공개되지 않으므로, 되돌릴 수 없는 요청은 여기부터다)
+  if (typeof beforePublish_ === 'function') beforePublish_(meta);
   const published = igApi_(label, token, userId + '/media_publish', 'post', { creation_id: container.id });
 
   let permalink = '';

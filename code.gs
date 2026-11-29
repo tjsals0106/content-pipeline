@@ -263,17 +263,24 @@ function processChannel_(file, ch, title, meta, state) {
     log_('SUCCESS', file.getName(), ch, '[DRYRUN] 발행 생략', title);
     return 'done';
   }
-  // 발행 호출 전에 표시를 남긴다. 발행 후 기록 저장 전에 실행이 끊기면 표시가 남아
-  // 다음 실행이 같은 글을 다시 발행하지 않는다('unknown').
-  cs.publishing = true;
-  savePubState_(file, state);
+  // 발행기는 되돌릴 수 없는 생성 요청 직전에 onBeforePublish를 호출하고, 그때 표시를 남긴다.
+  // 그 뒤 기록 저장 전에 실행이 끊기면 표시가 남아 다음 실행이 같은 글을 다시 발행하지 않는다('unknown').
+  // 준비 단계(Instagram 컨테이너 생성·대기 등)에서 끊기면 표시가 없으므로 다음 실행에서 재시도한다.
+  const pubMeta = Object.assign({}, meta, {
+    onBeforePublish: function () {
+      cs.publishing = true;
+      savePubState_(file, state);
+    },
+  });
   let result;
   try {
     // publish_ 내부의 채널 필터에 따라 지원하지 않는 채널은 건너뛴다.
-    result = publish_(ch, title, body, meta);
+    result = publish_(ch, title, body, pubMeta);
   } catch (e) {
-    delete cs.publishing;
-    savePubState_(file, state);
+    if (cs.publishing) {
+      delete cs.publishing;
+      savePubState_(file, state);
+    }
     log_('ERROR', file.getName(), ch, '발행 실패: ' + e.message + ' (다음 실행에서 발행만 재시도)', title);
     return 'failed';
   }
