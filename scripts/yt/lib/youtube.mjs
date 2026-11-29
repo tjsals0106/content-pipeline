@@ -174,6 +174,9 @@ const VALID_MODERATION_STATUSES = new Set(['published', 'heldForReview', 'reject
 
 function normalizeComment(raw, { moderationStatus, videoId, isReply = false }) {
   const s = raw.snippet ?? {};
+  const actualStatus = VALID_MODERATION_STATUSES.has(s.moderationStatus)
+    ? s.moderationStatus
+    : moderationStatus;
   return {
     id: raw.id,
     videoId: s.videoId ?? videoId ?? '',
@@ -185,7 +188,7 @@ function normalizeComment(raw, { moderationStatus, videoId, isReply = false }) {
     likeCount: Number(s.likeCount ?? 0),
     publishedAt: s.publishedAt ?? '',
     updatedAt: s.updatedAt ?? s.publishedAt ?? '',
-    moderationStatus,
+    moderationStatus: actualStatus,
   };
 }
 

@@ -302,6 +302,64 @@ test('COMMENT_MAX_ACTIONS 상한 도달 시 초과 조치 이월', async () => {
   assert.deepEqual(hidden, ['b1', 'b2']);
 });
 
+test('보류 답글이 달린 공개 부모 댓글은 heldForReview로 오인하지 않고 승인 슬롯을 소비하지 않음', async () => {
+  const moderated = [];
+  const publicParent = makeThread({
+    id: 'c_pub_parent',
+    text: '이미 공개된 부모 댓글 감사합니다',
+    replies: [
+      {
+        id: 'c_held_reply',
+        snippet: {
+          parentId: 'c_pub_parent',
+          videoId: 'VID1',
+          authorDisplayName: '답글러',
+          authorChannelId: { value: 'UC_REPLY' },
+          textOriginal: '저도 공감합니다 좋아요!',
+          moderationStatus: 'heldForReview',
+          publishedAt: '2026-11-28T10:00:00Z',
+          updatedAt: '2026-11-28T10:00:00Z',
+        },
+      },
+    ],
+  });
+  // YouTube가 heldForReview 조회 시 공개 부모 댓글에 snippet.moderationStatus='published'를 내려주는 경우
+  const heldThreadWithPublicParent = structuredClone(publicParent);
+  heldThreadWithPublicParent.snippet.topLevelComment.snippet.moderationStatus = 'published';
+
+  // published 목록에도 있고, held 목록에도 공개 부모(snippet.moderationStatus=published)가 함께 내려오는 두 케이스 모두 검증
+  const publicParentWithoutSnippetStatus = makeThread({
+    id: 'c_pub_in_both',
+    text: '양쪽 응답에 포함된 공개 댓글 감사합니다',
+  });
+
+  const { fetchImpl } = makeMockFetch({
+    published: {
+      UC_SM: [publicParentWithoutSnippetStatus],
+    },
+    held: {
+      UC_SM: [heldThreadWithPublicParent, publicParentWithoutSnippetStatus],
+    },
+    onModerate: (id, status) => { moderated.push({ id, status }); return emptyRes(204); },
+  });
+
+  const code = await runComments({
+    env: {
+      DRY_RUN: 'false',
+      YT_AUTO_APPROVE_HELD_CHANNELS: 'seonmin_mov',
+      YT_CLIENT_ID: 'cid',
+      YT_CLIENT_SECRET: 'csec',
+      YT_SEONMINMOV_REFRESH_TOKEN: 'tok_sm',
+    },
+    fetchImpl,
+    now: () => new Date('2026-11-29T12:00:00Z'),
+  });
+
+  assert.equal(code, 0);
+  // 오직 실제 보류 답글(c_held_reply) 1건만 승인되어야 함
+  assert.deepEqual(moderated, [{ id: 'c_held_reply', status: 'published' }]);
+});
+
 test('quotaExceeded(403)는 재시도 없이 즉시 전체 중단하고 exit 1', async () => {
   let moderateCalled = 0;
   const { fetchImpl } = makeMockFetch({

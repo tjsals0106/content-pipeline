@@ -265,7 +265,8 @@ export async function runComments({ env = process.env, fetchImpl = fetch, now = 
       }
       for (const c of heldRes.comments) {
         if (c.authorChannelId && c.authorChannelId === channel.id) continue;
-        byId.set(c.id, c);
+        // 이미 published 조회에서 확인된 공개 부모 댓글은 보류 상태로 덮어쓰지 않는다.
+        if (!byId.has(c.id)) byId.set(c.id, c);
       }
       const comments = [...byId.values()];
       const publishedCount = comments.filter((c) => c.moderationStatus === 'published').length;
