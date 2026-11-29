@@ -27,6 +27,8 @@ test('kstIsoWeek 및 파라미터 검증', () => {
 
 test('규칙 기반 분류기: 욕설·스팸·폭언은 abusive, 시발점·뒤져서 찾아왔어요 오탐 방지', () => {
   assert.equal(classifyByRules({ text: 'DM me for promo check my bio' }).label, 'abusive');
+  assert.equal(classifyByRules({ text: '텔레그램 프로필 링크 클릭하세요' }).label, 'abusive');
+  assert.notEqual(classifyByRules({ text: '카톡으로 연락드렸어요. 감사합니다!' }).label, 'abusive');
   assert.equal(classifyByRules({ text: '씨발 쓰레기 같은 글' }).label, 'abusive');
   assert.equal(classifyByRules({ text: '너 그냥 뒤져서 사라졌으면 좋겠다' }).label, 'abusive');
   assert.notEqual(classifyByRules({ text: '좋은 시발점이 되는 콘텐츠네요 감사합니다' }).label, 'abusive');
