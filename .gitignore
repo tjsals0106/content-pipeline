@@ -10,3 +10,11 @@
 
 # Node
 node_modules/
+
+# local token / env files (never commit)
+.yt-tokens/
+.yt-tokens
+*.token
+.env
+.env.*
+!.env.example
