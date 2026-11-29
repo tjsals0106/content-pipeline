@@ -174,16 +174,23 @@ function processMemo_(file, channels) {
     IMAGE_URL: f.image_url || '',
   };
   const failed = [];
+  const unknown = [];
   state.targets.forEach(function (ch) {
-    if (!processChannel_(file, ch, title, meta, state)) failed.push(ch);
+    const r = processChannel_(file, ch, title, meta, state);
+    if (r === 'failed') failed.push(ch);
+    if (r === 'unknown') unknown.push(ch);
   });
   if (!failed.length) {
+    if (unknown.length) {
+      log_('ERROR', file.getName(), '-', '발행 여부 확인 필요 채널 [' + unknown.join(', ')
+        + ']. 자동 재발행하지 않고 processed로 이동하니 채널에서 직접 확인하세요', title);
+    }
     moveToProcessed_(file);
     return;
   }
   if (state.attempts >= CONFIG.MAX_RUN_ATTEMPTS) {
     log_('ERROR', file.getName(), '-', '재시도 한도(' + CONFIG.MAX_RUN_ATTEMPTS + '회) 초과: 실패 채널 ['
-      + failed.join(', ') + ']. processed로 이동하니 수동으로 처리하세요', title);
+      + failed.concat(unknown).join(', ') + ']. processed로 이동하니 수동으로 처리하세요', title);
     moveToProcessed_(file);
     return;
   }
@@ -193,14 +200,20 @@ function processMemo_(file, channels) {
     + state.attempts + '/' + CONFIG.MAX_RUN_ATTEMPTS + '회차 종료). 메모는 인박스에 남김', title);
 }
 
-// 채널 하나를 처리하고 성공 여부를 돌려준다. 성공 = 초안 문서 생성 + (발행 성공 또는 자동 발행 미지원).
+// 채널 하나를 처리하고 결과를 돌려준다.
+// 'done' = 초안 문서 생성 + (발행 성공 또는 자동 발행 미지원), 'failed' = 다음 실행에서 재시도,
+// 'unknown' = 이전 실행이 발행 호출 중에 끊겨 발행 여부를 알 수 없음(중복 발행을 막기 위해 재시도하지 않음).
 // 단계마다 처리 기록을 저장해, 실행이 중간에 끊겨도 이미 끝난 단계는 다시 하지 않는다.
 function processChannel_(file, ch, title, meta, state) {
   const cs = state.channels[ch] || {};
   state.channels[ch] = cs;
   if (cs.done) {
     log_('SKIP', file.getName(), ch, '이전 실행에서 처리 완료된 채널이라 다시 발행하지 않음', title);
-    return true;
+    return 'done';
+  }
+  if (cs.publishing) {
+    log_('ERROR', file.getName(), ch, '이전 실행이 발행 도중 끊겨 발행 여부를 알 수 없음. 중복 발행을 막기 위해 다시 발행하지 않음', title);
+    return 'unknown';
   }
   let body = null;
   if (cs.draftId) {
@@ -218,7 +231,7 @@ function processChannel_(file, ch, title, meta, state) {
     const template = getTemplate_(ch);
     if (!template) {
       log_('SKIP', file.getName(), ch, '템플릿 없음: templates/' + ch + '.txt (다음 실행에서 재시도)', title);
-      return false;
+      return 'failed';
     }
     const prompt = fillTemplate_(template, meta);
     if (CONFIG.LLM_MODE === 'GEMINI') {
@@ -226,14 +239,14 @@ function processChannel_(file, ch, title, meta, state) {
         body = withRetry_(function () { return callLLM_(prompt); }, ch);
       } catch (e) {
         log_('ERROR', file.getName(), ch, e.message, title, e.retries || 0);
-        return false; // 이 채널은 건너뛰고 나머지 채널은 계속 처리
+        return 'failed'; // 이 채널은 건너뛰고 나머지 채널은 계속 처리
       }
     } else {
       body = prompt + '\n\n---\n\n[PROMPT_ONLY 모드] 위 프롬프트를 챗봇에 붙여넣어 초안을 만든 뒤 이 문서를 교체하세요. 이 줄부터는 복사하지 마세요.';
     }
     if (CONFIG.DRY_RUN) {
       log_('SUCCESS', file.getName(), ch, '[DRYRUN] 초안 생성 생략', title);
-      return true;
+      return 'done';
     }
     try {
       const doc = createDraftDoc_(ch, title, body);
@@ -243,33 +256,41 @@ function processChannel_(file, ch, title, meta, state) {
       log_('SUCCESS', file.getName(), ch, '초안 생성 완료: ' + doc.getUrl(), title);
     } catch (e) {
       log_('ERROR', file.getName(), ch, '초안 문서 생성 실패: ' + e.message, title);
-      return false;
+      return 'failed';
     }
   }
   if (CONFIG.DRY_RUN) {
     log_('SUCCESS', file.getName(), ch, '[DRYRUN] 발행 생략', title);
-    return true;
+    return 'done';
   }
-  // publish_ 내부의 채널 필터에 따라 지원하지 않는 채널은 건너뛴다.
+  // 발행 호출 전에 표시를 남긴다. 발행 후 기록 저장 전에 실행이 끊기면 표시가 남아
+  // 다음 실행이 같은 글을 다시 발행하지 않는다('unknown').
+  cs.publishing = true;
+  savePubState_(file, state);
+  let result;
   try {
-    const result = publish_(ch, title, body, meta);
-    cs.done = true;
-    savePubState_(file, state);
-    if (result) {
-      log_('SUCCESS', file.getName(), ch, '발행 완료: ' + (result.URL || ''), title);
-    } else {
-      log_('SKIP', file.getName(), ch, '자동 발행 미지원 채널', title);
-    }
-    return true;
+    // publish_ 내부의 채널 필터에 따라 지원하지 않는 채널은 건너뛴다.
+    result = publish_(ch, title, body, meta);
   } catch (e) {
+    delete cs.publishing;
+    savePubState_(file, state);
     log_('ERROR', file.getName(), ch, '발행 실패: ' + e.message + ' (다음 실행에서 발행만 재시도)', title);
-    return false;
+    return 'failed';
   }
+  delete cs.publishing;
+  cs.done = true;
+  savePubState_(file, state);
+  if (result) {
+    log_('SUCCESS', file.getName(), ch, '발행 완료: ' + (result.URL || ''), title);
+  } else {
+    log_('SKIP', file.getName(), ch, '자동 발행 미지원 채널', title);
+  }
+  return 'done';
 }
 
 // ---------- 채널별 처리 기록 ----------
 // 메모 파일 ID별로 스크립트 속성 'PUB_STATE_<파일ID>'에 JSON으로 저장한다.
-// { targets: [채널], attempts: 처리한 실행 수, channels: { 채널: { draftId, draftUrl, done } } }
+// { targets: [채널], attempts: 처리한 실행 수, channels: { 채널: { draftId, draftUrl, publishing, done } } }
 // 메모가 processed로 이동하면 지운다. DRY_RUN에서는 저장하지 않는다.
 
 const PUB_STATE_PREFIX = 'PUB_STATE_';
