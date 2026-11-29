@@ -365,7 +365,8 @@ export async function runMetaComments({
     }
   }
 
-  const webhookUrl = String(env.META_SUMMARY_WEBHOOK_URL ?? env.COMMENT_SUMMARY_WEBHOOK_URL ?? '').trim();
+  const webhookUrl = String(env.META_SUMMARY_WEBHOOK_URL ?? '').trim()
+    || String(env.COMMENT_SUMMARY_WEBHOOK_URL ?? '').trim();
   if (!dryRun && webhookUrl) {
     try {
       const res = await sendSummaryWebhook(webhookUrl, report, { fetchImpl });

@@ -146,7 +146,9 @@ test('실행 모드(hide): Instagram은 hide=true, Facebook은 is_hidden=true로
       DRY_RUN: 'false',
       IG_TOKEN_ON: 'tok_ig',
       FB_TOKEN_SEONMIN: 'tok_fb',
-      META_SUMMARY_WEBHOOK_URL: 'https://discord.com/api/webhooks/1/abc',
+      // META_SUMMARY_WEBHOOK_URL이 빈 문자열(미설정 시크릿)이어도 COMMENT_SUMMARY_WEBHOOK_URL로 폴백
+      META_SUMMARY_WEBHOOK_URL: '',
+      COMMENT_SUMMARY_WEBHOOK_URL: 'https://discord.com/api/webhooks/1/abc',
     },
     fetchImpl,
     now: () => new Date('2026-11-29T12:00:00Z'),
