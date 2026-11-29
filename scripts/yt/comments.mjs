@@ -312,7 +312,7 @@ export async function runComments({ env = process.env, fetchImpl = fetch, now = 
           continue;
         }
 
-        if (c.moderationStatus === 'heldForReview' && autoApproveChannels.has(key)) {
+        if (c.moderationStatus === 'heldForReview' && autoApproveChannels.has(key) && cls.label !== 'abusive') {
           if (actionsUsed >= maxActions) {
             heldApproveDeferred += 1;
           } else {

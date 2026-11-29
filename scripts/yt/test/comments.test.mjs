@@ -359,10 +359,10 @@ test('insufficientPermissions(403) 시 youtube.force-ssl 재발급 안내 포함
   fs.rmSync(reportFile, { force: true });
 });
 
-test('LLM(gemini) 분류: high abusive만 악플 유지, medium abusive는 오탐 방지로 neutral, LLM 실패 시 규칙 폴백', async () => {
+test('LLM(gemini) 분류: medium abusive는 confidence 유지해 자동 숨김·보류함 자동 승인 모두 방지, LLM 실패 시 규칙 폴백', async () => {
   const comments = [
     { id: '1', text: '목소리가 너무 별로네요 그냥 접으세요', moderationStatus: 'published' },
-    { id: '2', text: '편집이 조금 아쉽네요', moderationStatus: 'published' },
+    { id: '2', text: '편집이 조금 아쉽네요', moderationStatus: 'heldForReview' },
     { id: '3', text: '영상 볼 때마다 힘이 납니다', moderationStatus: 'published' },
   ];
 
@@ -388,9 +388,46 @@ test('LLM(gemini) 분류: high abusive만 악플 유지, medium abusive는 오�
 
   assert.equal(llmOk.mode, 'gemini');
   assert.equal(llmOk.classifications.get('1').label, 'abusive');
-  assert.equal(llmOk.classifications.get('2').label, 'neutral');
+  assert.equal(llmOk.classifications.get('1').confidence, 'high');
+  assert.equal(llmOk.classifications.get('2').label, 'abusive');
+  assert.equal(llmOk.classifications.get('2').confidence, 'medium');
   assert.equal(llmOk.classifications.get('3').label, 'positive');
   assert.ok(llmOk.positiveSummary.includes('큰 힘을 얻었다'));
+
+  // 보류함 댓글이 medium abusive이면 자동 승인 채널에서도 공개(published)하거나 숨기지 않고 보류 유지
+  const moderated = [];
+  const { fetchImpl } = makeMockFetch({
+    held: {
+      UC_SM: [makeThread({ id: 'h_suspect', text: '조금 거친 비판 댓글' })],
+    },
+    onModerate: (id, status) => { moderated.push({ id, status }); return emptyRes(204); },
+    onLlm: () => jsonRes({
+      candidates: [{
+        content: {
+          parts: [{
+            text: JSON.stringify({
+              classifications: [{ id: 'h_suspect', label: 'abusive', confidence: 'medium', reason: '악플 의심' }],
+              positive_summary: '',
+            }),
+          }],
+        },
+      }],
+    }),
+  });
+  const code = await runComments({
+    env: {
+      DRY_RUN: 'false',
+      YT_AUTO_APPROVE_HELD_CHANNELS: 'seonmin_mov',
+      GEMINI_API_KEY: 'test-key',
+      YT_CLIENT_ID: 'cid',
+      YT_CLIENT_SECRET: 'csec',
+      YT_SEONMINMOV_REFRESH_TOKEN: 'tok_sm',
+    },
+    fetchImpl,
+    now: () => new Date('2026-11-29T12:00:00Z'),
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(moderated, []);
 
   // LLM 실패 시 규칙 기반으로 폴백
   const llmFail = await classifyChannelComments('Seonmin MOV', [

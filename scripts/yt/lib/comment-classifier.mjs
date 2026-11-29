@@ -201,10 +201,10 @@ export async function classifyChannelComments(
         const existing = results.get(item.id);
         // 규칙 기반에서 고신뢰 악플로 이미 잡힌 경우 유지한다.
         if (existing.label === 'abusive' && existing.confidence === 'high') continue;
-        // LLM이 악플로 판정했더라도 high confidence가 아니면 오탐 방지를 위해 neutral로 보수 처리한다.
-        const label = item.label === 'abusive' && conf !== 'high' ? 'neutral' : item.label;
+        // LLM이 악플로 판정하되 high가 아니면 confidence를 그대로 유지해
+        // 자동 숨기기도, 보류함 자동 승인도 수행하지 않도록 보수 처리한다.
         results.set(item.id, {
-          label,
+          label: item.label,
           confidence: conf,
           reason: String(item.reason ?? '').slice(0, 40) || existing.reason,
           source: llmConfig.provider,
