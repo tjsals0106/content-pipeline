@@ -235,11 +235,13 @@ test('Slack 웹훅 멘션 인젝션 이스케이프 및 LLM 단독 호출 검증
       postsScanned: 1,
       totalComments: 1,
       abusiveHandled: 0,
-      positives: [{ authorName: '팬', text: '<!channel> @everyone <https://evil.example|클릭>', permalink: '' }],
+      positives: [{ authorName: '팬', text: '<!channel> @everyone [보안 확인](https://evil.example) <https://evil.example|클릭>', permalink: '' }],
       positiveSummary: '좋은 댓글',
       mode: 'rules',
     }],
   });
+  // 리포트 마크다운에서 시청자 댓글의 마크다운 링크 인젝션이 이스케이프되는지 검증
+  assert.doesNotMatch(report.markdown, /\[보안 확인\]\(https:\/\/evil\.example\)/);
 
   await sendSummaryWebhook('https://hooks.slack.com/services/T/B/X', report, {
     fetchImpl: async (_u, init) => {

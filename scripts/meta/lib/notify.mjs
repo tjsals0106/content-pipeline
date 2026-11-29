@@ -5,6 +5,10 @@ function clip(text, max = 140) {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
+function escapeMarkdown(text) {
+  return String(text ?? '').replace(/[\\`*_{}[\]()<>|]/g, '\\$&');
+}
+
 export function buildMetaCommentReport({
   week,
   generatedAt,
@@ -55,11 +59,11 @@ export function buildMetaCommentReport({
       lines.push(`- 실패: ${a.error}`);
       continue;
     }
-    lines.push(`- ${a.positiveSummary}`);
+    lines.push(`- ${escapeMarkdown(a.positiveSummary)}`);
     if (a.positives.length) {
       for (const p of a.positives.slice(0, 10)) {
         const link = p.permalink ? ` ([게시물 보기](${p.permalink}))` : '';
-        lines.push(`  - **${p.authorName}**: ${clip(p.text, 120)}${link}`);
+        lines.push(`  - **${escapeMarkdown(p.authorName)}**: ${escapeMarkdown(clip(p.text, 120))}${link}`);
       }
       if (a.positives.length > 10) {
         lines.push(`  - 외 ${a.positives.length - 10}건 (아티팩트 리포트 참조)`);
