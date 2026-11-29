@@ -266,6 +266,8 @@ export async function runComments({ env = process.env, fetchImpl = fetch, now = 
         byId.set(c.id, c);
       }
       for (const c of heldRes.comments) {
+        // 보류 답글 스레드의 공개 부모 댓글은 publishedRes(lookback 적용)에서만 처리한다.
+        if (c.moderationStatus !== 'heldForReview') continue;
         if (c.authorChannelId && c.authorChannelId === channel.id) continue;
         // 이미 published 조회에서 확인된 공개 부모 댓글은 보류 상태로 덮어쓰지 않는다.
         if (!byId.has(c.id)) byId.set(c.id, c);

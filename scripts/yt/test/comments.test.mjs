@@ -313,16 +313,17 @@ test('COMMENT_MAX_ACTIONS 상한 도달 시 초과 조치 이월 및 7일 이전
   fs.rmSync(resultFile, { force: true });
 });
 
-test('보류 답글이 달린 공개 부모 댓글은 heldForReview로 오인하지 않고 승인 슬롯을 소비하지 않음', async () => {
+test('보류 답글이 달린 공개 부모 댓글은 heldForReview로 오인하지 않고, lookback 이전 공개 부모는 재모더레이션하지 않음', async () => {
   const moderated = [];
-  const publicParent = makeThread({
-    id: 'c_pub_parent',
-    text: '이미 공개된 부모 댓글 감사합니다',
+  const oldPublicParent = makeThread({
+    id: 'c_old_pub_parent',
+    text: '씨발 오래전 공개 부모 댓글',
+    publishedAt: '2026-10-01T10:00:00Z',
     replies: [
       {
         id: 'c_held_reply',
         snippet: {
-          parentId: 'c_pub_parent',
+          parentId: 'c_old_pub_parent',
           videoId: 'VID1',
           authorDisplayName: '답글러',
           authorChannelId: { value: 'UC_REPLY' },
@@ -335,10 +336,10 @@ test('보류 답글이 달린 공개 부모 댓글은 heldForReview로 오인하
     ],
   });
   // YouTube가 heldForReview 조회 시 공개 부모 댓글에 snippet.moderationStatus='published'를 내려주는 경우
-  const heldThreadWithPublicParent = structuredClone(publicParent);
+  const heldThreadWithPublicParent = structuredClone(oldPublicParent);
   heldThreadWithPublicParent.snippet.topLevelComment.snippet.moderationStatus = 'published';
 
-  // published 목록에도 있고, held 목록에도 공개 부모(snippet.moderationStatus=published)가 함께 내려오는 두 케이스 모두 검증
+  // published 목록에도 있고, held 목록에도 공개 부모가 함께 내려오는 케이스
   const publicParentWithoutSnippetStatus = makeThread({
     id: 'c_pub_in_both',
     text: '양쪽 응답에 포함된 공개 댓글 감사합니다',
@@ -367,7 +368,7 @@ test('보류 답글이 달린 공개 부모 댓글은 heldForReview로 오인하
   });
 
   assert.equal(code, 0);
-  // 오직 실제 보류 답글(c_held_reply) 1건만 승인되어야 함
+  // lookback 이전 공개 부모(c_old_pub_parent)는 숨기지 않고, 오직 실제 보류 답글(c_held_reply) 1건만 승인되어야 함
   assert.deepEqual(moderated, [{ id: 'c_held_reply', status: 'published' }]);
 });
 
