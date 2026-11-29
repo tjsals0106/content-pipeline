@@ -183,7 +183,7 @@ function normalizeInstagramComment(raw, { postId, postPermalink, parentId = null
 export async function listInstagramComments(
   token,
   igUserId,
-  { sinceIso = null, maxPosts = 20, apiVersion = DEFAULT_API_VERSION, fetchImpl = fetch } = {},
+  { sinceIso = null, maxPosts = 20, maxCommentPages = 3, apiVersion = DEFAULT_API_VERSION, fetchImpl = fetch } = {},
 ) {
   const sinceMs = sinceIso ? Date.parse(sinceIso) : 0;
   const mediaRes = await graphRequest(token, `${igUserId}/media`, {
@@ -199,31 +199,39 @@ export async function listInstagramComments(
   let apiCalls = 1;
 
   for (const post of posts) {
-    const res = await graphRequest(token, `${post.id}/comments`, {
-      query: {
-        fields: 'id,text,timestamp,username,hidden,like_count,from,replies{id,text,timestamp,username,hidden,like_count,from}',
-        limit: 50,
-      },
-      apiVersion,
-      fetchImpl,
-    });
-    apiCalls += 1;
+    let after = null;
+    for (let page = 0; page < maxCommentPages; page += 1) {
+      const res = await graphRequest(token, `${post.id}/comments`, {
+        query: {
+          fields: 'id,text,timestamp,username,hidden,like_count,from,replies{id,text,timestamp,username,hidden,like_count,from}',
+          limit: 50,
+          ...(after ? { after } : {}),
+        },
+        apiVersion,
+        fetchImpl,
+      });
+      apiCalls += 1;
 
-    for (const item of res.data ?? []) {
-      const top = normalizeInstagramComment(item, { postId: post.id, postPermalink: post.permalink });
-      if (!sinceMs || !top.createdAt || Date.parse(top.createdAt) >= sinceMs) {
-        comments.push(top);
-      }
-      for (const rep of item.replies?.data ?? []) {
-        const reply = normalizeInstagramComment(rep, {
-          postId: post.id,
-          postPermalink: post.permalink,
-          parentId: item.id,
-        });
-        if (!sinceMs || !reply.createdAt || Date.parse(reply.createdAt) >= sinceMs) {
-          comments.push(reply);
+      for (const item of res.data ?? []) {
+        const top = normalizeInstagramComment(item, { postId: post.id, postPermalink: post.permalink });
+        if (!sinceMs || !top.createdAt || Date.parse(top.createdAt) >= sinceMs) {
+          comments.push(top);
+        }
+        for (const rep of item.replies?.data ?? []) {
+          const reply = normalizeInstagramComment(rep, {
+            postId: post.id,
+            postPermalink: post.permalink,
+            parentId: item.id,
+          });
+          if (!sinceMs || !reply.createdAt || Date.parse(reply.createdAt) >= sinceMs) {
+            comments.push(reply);
+          }
         }
       }
+
+      const nextAfter = res.paging?.cursors?.after;
+      if (!res.paging?.next || !nextAfter) break;
+      after = nextAfter;
     }
   }
 
@@ -250,7 +258,7 @@ function normalizeFacebookComment(raw, { postId, postPermalink, parentId = null 
 export async function listFacebookComments(
   pageToken,
   pageId,
-  { sinceIso = null, maxPosts = 20, apiVersion = DEFAULT_API_VERSION, fetchImpl = fetch } = {},
+  { sinceIso = null, maxPosts = 20, maxCommentPages = 3, apiVersion = DEFAULT_API_VERSION, fetchImpl = fetch } = {},
 ) {
   const sinceMs = sinceIso ? Date.parse(sinceIso) : 0;
   const postsRes = await graphRequest(pageToken, `${pageId}/published_posts`, {
@@ -266,32 +274,46 @@ export async function listFacebookComments(
   let apiCalls = 1;
 
   for (const post of posts) {
-    const res = await graphRequest(pageToken, `${post.id}/comments`, {
-      query: {
-        fields: 'id,message,created_time,from,is_hidden,like_count,permalink_url,comments{id,message,created_time,from,is_hidden,like_count,permalink_url}',
-        order: 'reverse_chronological',
-        limit: 50,
-      },
-      apiVersion,
-      fetchImpl,
-    });
-    apiCalls += 1;
+    let after = null;
+    for (let page = 0; page < maxCommentPages; page += 1) {
+      const res = await graphRequest(pageToken, `${post.id}/comments`, {
+        query: {
+          fields: 'id,message,created_time,from,is_hidden,like_count,permalink_url,comments{id,message,created_time,from,is_hidden,like_count,permalink_url}',
+          order: 'reverse_chronological',
+          limit: 50,
+          ...(after ? { after } : {}),
+        },
+        apiVersion,
+        fetchImpl,
+      });
+      apiCalls += 1;
 
-    for (const item of res.data ?? []) {
-      const top = normalizeFacebookComment(item, { postId: post.id, postPermalink: post.permalink_url });
-      if (!sinceMs || !top.createdAt || Date.parse(top.createdAt) >= sinceMs) {
-        comments.push(top);
-      }
-      for (const rep of item.comments?.data ?? []) {
-        const reply = normalizeFacebookComment(rep, {
-          postId: post.id,
-          postPermalink: post.permalink_url,
-          parentId: item.id,
-        });
-        if (!sinceMs || !reply.createdAt || Date.parse(reply.createdAt) >= sinceMs) {
-          comments.push(reply);
+      const items = res.data ?? [];
+      let allOlderThanSince = items.length > 0 && Boolean(sinceMs);
+
+      for (const item of items) {
+        const top = normalizeFacebookComment(item, { postId: post.id, postPermalink: post.permalink_url });
+        const topInWindow = !sinceMs || !top.createdAt || Date.parse(top.createdAt) >= sinceMs;
+        if (topInWindow) {
+          comments.push(top);
+          allOlderThanSince = false;
+        }
+        for (const rep of item.comments?.data ?? []) {
+          const reply = normalizeFacebookComment(rep, {
+            postId: post.id,
+            postPermalink: post.permalink_url,
+            parentId: item.id,
+          });
+          if (!sinceMs || !reply.createdAt || Date.parse(reply.createdAt) >= sinceMs) {
+            comments.push(reply);
+            allOlderThanSince = false;
+          }
         }
       }
+
+      const nextAfter = res.paging?.cursors?.after;
+      if (!res.paging?.next || !nextAfter || allOlderThanSince) break;
+      after = nextAfter;
     }
   }
 

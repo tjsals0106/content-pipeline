@@ -279,3 +279,37 @@ test('Slack 웹훅 멘션 인젝션 이스케이프 및 LLM 단독 호출 검증
   assert.equal(llmBodies[0].includes('정말 감사합니다'), false);
   assert.equal(res.positiveSummary, '따뜻한 응원입니다.');
 });
+
+test('댓글 페이지네이션: 다음 페이지(after 커서)의 최근 댓글도 누락 없이 수집', async () => {
+  const hidden = [];
+  const fetchImpl = async (url, init = {}) => {
+    const method = init.method || 'GET';
+    if (url.includes('/IG_1/media')) {
+      return jsonRes({ data: [{ id: 'M_1', permalink: 'https://instagram.com/p/1' }] });
+    }
+    if (url.includes('/M_1/comments') && !url.includes('after=CUR2')) {
+      return jsonRes({
+        data: [{ id: 'ig_p1', text: '1페이지 감사합니다', timestamp: '2026-11-28T10:00:00Z', username: 'u1', hidden: false }],
+        paging: { cursors: { after: 'CUR2' }, next: 'https://graph.facebook.com/v26.0/M_1/comments?after=CUR2' },
+      });
+    }
+    if (url.includes('/M_1/comments') && url.includes('after=CUR2')) {
+      return jsonRes({
+        data: [{ id: 'ig_p2_bad', text: '씨발 2페이지 악플', timestamp: '2026-11-28T11:00:00Z', username: 'u2', hidden: false }],
+      });
+    }
+    if (method === 'POST' && url.endsWith('/ig_p2_bad')) {
+      hidden.push('ig_p2_bad');
+      return jsonRes({ success: true });
+    }
+    throw new Error(`unexpected: ${method} ${url}`);
+  };
+
+  const code = await runMetaComments({
+    env: { DRY_RUN: 'false', IG_TOKEN_ON: 'tok_ig', IG_ON_USER_ID: 'IG_1' },
+    fetchImpl,
+    now: () => new Date('2026-11-29T12:00:00Z'),
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(hidden, ['ig_p2_bad']);
+});
