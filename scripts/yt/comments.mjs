@@ -239,9 +239,11 @@ export async function runComments({ env = process.env, fetchImpl = fetch, now = 
         });
         units += publishedRes.pagesFetched;
 
+        // 보류함(heldForReview)은 미처리 대기열이므로 lookback 기간으로 자르지 않아
+        // 조치 상한으로 이월된 보류 댓글도 다음 실행에서 누락 없이 재시도된다(maxPages로 상한 방어).
         heldRes = await listChannelCommentThreads(token, channel.id, {
           moderationStatus: 'heldForReview',
-          sinceIso,
+          sinceIso: null,
           maxPages,
           fetchImpl,
         });
@@ -342,7 +344,12 @@ export async function runComments({ env = process.env, fetchImpl = fetch, now = 
       failures += channelFailures;
       const notes = [];
       if (publishedRes.truncated || heldRes.truncated) notes.push(`페이지 상한(${maxPages}) 도달`);
-      if (abusiveDeferred > 0) notes.push(`악플 ${abusiveDeferred}건 이월(조치 상한 ${maxActions})`);
+      if (abusiveDeferred > 0) {
+        notes.push(`악플 ${abusiveDeferred}건 이월(조치 상한 ${maxActions})`);
+        console.warn(
+          `::warning::[${ch.name}] 조치 상한(${maxActions})으로 악플 ${abusiveDeferred}건이 이월되었습니다. 공개 댓글은 ${lookbackDays}일이 지나면 조회 창에서 제외되므로 workflow_dispatch로 재실행하거나 lookback_days를 늘려 처리하세요.`,
+        );
+      }
       if (heldApproveDeferred > 0) notes.push(`보류함 승인 ${heldApproveDeferred}건 이월(조치 상한 ${maxActions})`);
       if (channelFailures > 0) notes.push(`조치 실패 ${channelFailures}건`);
 

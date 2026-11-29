@@ -273,7 +273,7 @@ test('실제 실행: 악플은 숨기기(markAsSpam 미호출), 보류함 채널
   fs.rmSync(resultFile, { force: true });
 });
 
-test('COMMENT_MAX_ACTIONS 상한 도달 시 초과 조치 이월', async () => {
+test('COMMENT_MAX_ACTIONS 상한 도달 시 초과 조치 이월 및 7일 이전 보류함 댓글 재시도 수집', async () => {
   const hidden = [];
   const { fetchImpl } = makeMockFetch({
     published: {
@@ -283,9 +283,15 @@ test('COMMENT_MAX_ACTIONS 상한 도달 시 초과 조치 이월', async () => {
         makeThread({ id: 'b3', text: '씨발 3' }),
       ],
     },
+    held: {
+      UC_SM: [
+        makeThread({ id: 'old_held_good', text: '오래된 보류함 감사 댓글', publishedAt: '2026-11-10T10:00:00Z' }),
+      ],
+    },
     onModerate: (id) => { hidden.push(id); return emptyRes(204); },
   });
 
+  const resultFile = path.join(os.tmpdir(), `yt-comments-defer-${Date.now()}.json`);
   const code = await runComments({
     env: {
       DRY_RUN: 'false',
@@ -293,6 +299,7 @@ test('COMMENT_MAX_ACTIONS 상한 도달 시 초과 조치 이월', async () => {
       YT_CLIENT_ID: 'cid',
       YT_CLIENT_SECRET: 'csec',
       YT_SEONMINMOV_REFRESH_TOKEN: 'tok_sm',
+      YT_RESULT_FILE: resultFile,
     },
     fetchImpl,
     now: () => new Date('2026-11-29T12:00:00Z'),
@@ -300,6 +307,10 @@ test('COMMENT_MAX_ACTIONS 상한 도달 시 초과 조치 이월', async () => {
 
   assert.equal(code, 0);
   assert.deepEqual(hidden, ['b1', 'b2']);
+  const resultJson = JSON.parse(fs.readFileSync(resultFile, 'utf8'));
+  // 7일 이전 보류함 댓글(old_held_good)도 누락 없이 수집되어 좋은 댓글 1건으로 집계됨
+  assert.ok(resultJson.items[0].note.includes('좋은댓글 1'));
+  fs.rmSync(resultFile, { force: true });
 });
 
 test('보류 답글이 달린 공개 부모 댓글은 heldForReview로 오인하지 않고 승인 슬롯을 소비하지 않음', async () => {
