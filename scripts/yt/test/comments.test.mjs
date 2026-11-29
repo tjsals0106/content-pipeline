@@ -155,6 +155,7 @@ test('규칙 기반 분류기: 스팸·욕설은 고신뢰 악플, 응원·감�
   assert.equal(classifyByRules({ text: '무료 코인 리딩방 텔레그램 문의하세요' }).label, 'abusive');
   assert.equal(classifyByRules({ text: '씨발 진짜 쓰레기 같은 영상' }).label, 'abusive');
   assert.equal(classifyByRules({ text: '시발 욕설 테스트' }).label, 'abusive');
+  assert.equal(classifyByRules({ text: '너 그냥 뒤져서 사라졌으면 좋겠다' }).label, 'abusive');
   assert.notEqual(classifyByRules({ text: '좋은 시발점이 되는 영상이네요 감사합니다' }).label, 'abusive');
   assert.notEqual(classifyByRules({ text: '시발역에서 출발하는 브이로그 잘 봤어요' }).label, 'abusive');
   assert.notEqual(classifyByRules({ text: '옛날 영상 뒤져보다가 찾았어요!' }).label, 'abusive');
