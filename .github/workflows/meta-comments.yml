@@ -42,7 +42,7 @@ jobs:
 
       - name: 주간 인스타·페북 댓글 정리 및 요약
         env:
-          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || vars.META_COMMENTS_ENABLED != 'true' }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.dry_run) || (vars.META_COMMENTS_ENABLED != 'true') }}
           META_API_VERSION: ${{ vars.META_API_VERSION }}
           META_ABUSE_ACTION: ${{ github.event_name == 'workflow_dispatch' && inputs.abuse_action != '' && inputs.abuse_action || vars.META_ABUSE_ACTION }}
           META_LOOKBACK_DAYS: ${{ github.event_name == 'workflow_dispatch' && inputs.lookback_days != '' && inputs.lookback_days || vars.META_LOOKBACK_DAYS }}
