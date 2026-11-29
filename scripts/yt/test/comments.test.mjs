@@ -509,6 +509,30 @@ test('LLM(gemini) 분류: 댓글별 독립 호출(ID·타 댓글 미포함), med
   assert.equal(code, 0);
   assert.deepEqual(moderated, []);
 
+  // LLM이 설정되었으나 오류(500)로 검토하지 못한 보류 댓글도 자동 승인하지 않고 보류 유지
+  const moderatedOnLlmErr = [];
+  const { fetchImpl: fetchLlmErr } = makeMockFetch({
+    held: {
+      UC_SM: [makeThread({ id: 'h_unreviewed', text: '교묘한 악플 테스트' })],
+    },
+    onModerate: (id, status) => { moderatedOnLlmErr.push({ id, status }); return emptyRes(204); },
+    onLlm: () => new Response('error', { status: 500 }),
+  });
+  const codeErr = await runComments({
+    env: {
+      DRY_RUN: 'false',
+      YT_AUTO_APPROVE_HELD_CHANNELS: 'seonmin_mov',
+      GEMINI_API_KEY: 'test-key',
+      YT_CLIENT_ID: 'cid',
+      YT_CLIENT_SECRET: 'csec',
+      YT_SEONMINMOV_REFRESH_TOKEN: 'tok_sm',
+    },
+    fetchImpl: fetchLlmErr,
+    now: () => new Date('2026-11-29T12:00:00Z'),
+  });
+  assert.equal(codeErr, 0);
+  assert.deepEqual(moderatedOnLlmErr, []);
+
   // LLM 실패 시 규칙 기반으로 폴백
   const llmFail = await classifyChannelComments('Seonmin MOV', [
     { id: 'a', text: '씨발 욕설', moderationStatus: 'published' },

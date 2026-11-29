@@ -276,7 +276,7 @@ export async function runComments({ env = process.env, fetchImpl = fetch, now = 
       const publishedCount = comments.filter((c) => c.moderationStatus === 'published').length;
       const heldCount = comments.filter((c) => c.moderationStatus === 'heldForReview').length;
 
-      const { classifications, positiveSummary, mode } = await classifyChannelComments(ch.name, comments, {
+      const { classifications, positiveSummary, mode, llmConfigured } = await classifyChannelComments(ch.name, comments, {
         env,
         fetchImpl,
       });
@@ -317,7 +317,9 @@ export async function runComments({ env = process.env, fetchImpl = fetch, now = 
           continue;
         }
 
-        if (c.moderationStatus === 'heldForReview' && autoApproveChannels.has(key) && cls.label !== 'abusive') {
+        // LLM이 설정된 경우, LLM 검토를 거치지 못한(예산 초과·호출 실패) 보류 댓글은 자동 승인하지 않고 보류 유지한다.
+        const reviewedForApproval = !llmConfigured || cls.source !== 'rules';
+        if (c.moderationStatus === 'heldForReview' && autoApproveChannels.has(key) && cls.label !== 'abusive' && reviewedForApproval) {
           if (actionsUsed >= maxActions) {
             heldApproveDeferred += 1;
           } else {

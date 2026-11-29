@@ -185,7 +185,12 @@ export async function classifyChannelComments(
   for (const c of comments) results.set(c.id, classifyByRules(c));
 
   if (!comments.length) {
-    return { classifications: results, positiveSummary: '이번 주 새 댓글이 없습니다.', mode: 'rules' };
+    return {
+      classifications: results,
+      positiveSummary: '이번 주 새 댓글이 없습니다.',
+      mode: 'rules',
+      llmConfigured: Boolean(resolveLlmConfig(env)),
+    };
   }
 
   const llmConfig = resolveLlmConfig(env);
@@ -195,15 +200,22 @@ export async function classifyChannelComments(
       classifications: results,
       positiveSummary: buildFallbackPositiveSummary(positives),
       mode: 'rules',
+      llmConfigured: false,
     };
   }
 
   let llmUsed = false;
   let llmCalls = 0;
 
+  // 보류함 댓글은 자동 승인 판단에 직결되므로 공개 댓글보다 먼저 LLM 예산을 배정한다.
+  const orderedForLlm = [
+    ...comments.filter((c) => c.moderationStatus === 'heldForReview'),
+    ...comments.filter((c) => c.moderationStatus !== 'heldForReview'),
+  ];
+
   // 프롬프트 인젝션으로 다른 시청자 댓글의 모더레이션을 조작할 수 없도록
   // 댓글 1건씩 독립 요청(다른 댓글 원문·댓글 ID 미포함)으로 분류한다.
-  for (const c of comments) {
+  for (const c of orderedForLlm) {
     const existing = results.get(c.id);
     if (existing.label === 'abusive' && existing.confidence === 'high') continue;
     if (llmCalls >= maxLlmComments) break;
@@ -248,5 +260,6 @@ export async function classifyChannelComments(
     classifications: results,
     positiveSummary,
     mode: llmUsed ? llmConfig.provider : 'rules',
+    llmConfigured: true,
   };
 }
