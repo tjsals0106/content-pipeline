@@ -151,9 +151,13 @@ test('잘못된 상한 설정 시 API 호출 없이 실패(exit 1)', async () =>
   assert.equal(calls.length, 0);
 });
 
-test('규칙 기반 분류기: 스팸·욕설은 고신뢰 악플, 응원·감사는 좋은 댓글', () => {
+test('규칙 기반 분류기: 스팸·욕설은 고신뢰 악플, 응원·감사는 좋은 댓글, 시발점·뒤져보다 오탐 방지', () => {
   assert.equal(classifyByRules({ text: '무료 코인 리딩방 텔레그램 문의하세요' }).label, 'abusive');
   assert.equal(classifyByRules({ text: '씨발 진짜 쓰레기 같은 영상' }).label, 'abusive');
+  assert.equal(classifyByRules({ text: '시발 욕설 테스트' }).label, 'abusive');
+  assert.notEqual(classifyByRules({ text: '좋은 시발점이 되는 영상이네요 감사합니다' }).label, 'abusive');
+  assert.notEqual(classifyByRules({ text: '시발역에서 출발하는 브이로그 잘 봤어요' }).label, 'abusive');
+  assert.notEqual(classifyByRules({ text: '옛날 영상 뒤져보다가 찾았어요!' }).label, 'abusive');
   assert.equal(classifyByRules({ text: '너무 힐링되고 감사해요! 항상 응원합니다 ❤️' }).label, 'positive');
   assert.equal(classifyByRules({ text: '오늘 날씨가 흐리네요' }).label, 'neutral');
 });
