@@ -33,6 +33,7 @@ test('규칙 기반 분류기: 욕설·스팸·폭언은 abusive, 시발점·뒤
   assert.notEqual(classifyByRules({ text: '옛날 게시물 뒤져서 찾아왔어요!' }).label, 'abusive');
   assert.notEqual(classifyByRules({ text: '오픈채팅 링크가 만료됐는데 다시 올려주실 수 있나요?' }).label, 'abusive');
   assert.equal(classifyByRules({ text: '전혀 도움이 안 됐어요' }).label, 'neutral');
+  assert.equal(classifyByRules({ text: '일주일 동안 도움 많이 받았어요. 감사합니다!' }).label, 'positive');
   assert.equal(classifyByRules({ text: '항상 응원합니다 너무 힐링돼요 ❤️' }).label, 'positive');
 });
 

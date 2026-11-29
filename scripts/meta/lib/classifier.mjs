@@ -22,7 +22,7 @@ const POSITIVE_PATTERNS = [
   /[❤️🧡💛💚💙💜🤍🙏✨👏🥰😍😊🙌🎵🎶]/u,
 ];
 
-const NEGATIVE_GUARD_PATTERN = /(?:안\s*(?:됐|돼|되|좋|재밌|재미있|도움|감사|고마|멋|예쁘|힐링)|도움이?\s*(?:전혀\s*)?(?:안|없)|별로|최악|실망|노잼)/i;
+const NEGATIVE_GUARD_PATTERN = /(?:(?:^|\s)안\s*(?:됐|돼|되|좋|재밌|재미있|도움|감사|고마|멋|예쁘|힐링)|도움이?\s*(?:전혀\s*)?(?:안|없)|별로|최악|실망|노잼)/i;
 
 export function classifyByRules(comment) {
   const text = String(comment?.text ?? '').trim();
