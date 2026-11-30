@@ -4,9 +4,20 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import YAML from 'yaml';
-import { parseDailyLimit, runUpload } from '../upload.mjs';
+import { parseDailyLimit, runUpload as runUploadImpl } from '../upload.mjs';
 import { buildInsertBody, resumableUpload } from '../lib/youtube.mjs';
 import { VALID, tmpVideosDir } from './helpers.mjs';
+
+// 기존 발행 동작 테스트는 완성 글 모드를 주입하고, 차단 경로는 별도로 검증한다.
+const runUpload = (opts = {}) => runUploadImpl({ canPublish: () => true, ...opts });
+
+test('완성 글 생성 모드가 아니면 API 호출 전에 게시 생략', async () => {
+  let calls = 0;
+  const result = await runUploadImpl({ canPublish: () => false,
+    fetchImpl: async () => { calls += 1; throw new Error('API 호출 금지'); } });
+  assert.equal(result, 0);
+  assert.equal(calls, 0);
+});
 
 const json = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
 const quota = () => json(403, { error: { code: 403, message: 'quota', errors: [{ reason: 'quotaExceeded' }] } });
