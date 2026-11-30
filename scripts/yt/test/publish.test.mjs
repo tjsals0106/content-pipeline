@@ -3,10 +3,22 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
-import { runPublish } from '../publish.mjs';
+import { runPublish as runPublishImpl } from '../publish.mjs';
+import { canPublishContent } from '../lib/google.mjs';
 import { buildPublicStatus } from '../lib/youtube.mjs';
 import { kstIsoWeek } from '../lib/time.mjs';
 import { VALID, tmpVideosDir } from './helpers.mjs';
+
+// 기존 발행 동작 테스트는 완성 글 모드를 주입하고, 차단 경로는 별도로 검증한다.
+const runPublish = (opts = {}) => runPublishImpl({ canPublish: () => true, ...opts });
+
+test('완성 글 생성 모드가 아니면 API 호출 전에 게시 생략', async () => {
+  let calls = 0;
+  const result = await runPublishImpl({ canPublish: () => false,
+    fetchImpl: async () => { calls += 1; throw new Error('API 호출 금지'); } });
+  assert.equal(result, 0);
+  assert.equal(calls, 0);
+});
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const NOW = new Date('2026-11-27T12:17:00Z'); // 금 21:17 KST, 2026-W48
@@ -139,4 +151,12 @@ test('결과 파일을 쓸 수 없어도 공개 성공 상태(0) 유지', async 
   const { fetchImpl } = fake({ AAAAAAAAAAA: unlisted });
   assert.equal(await runPublish({ env: env(dir, { YT_RESULT_FILE: '/nonexistent-dir/yt/r.json' }), fetchImpl, now: () => NOW }), 0);
   assert.ok(read(dir, 'a.yml').published_at);
+});
+
+test('LLM 모드 설정은 GEMINI만 허용하고 누락/읽기 실패도 차단', () => {
+  assert.equal(canPublishContent(() => "  LLM_MODE: 'GEMINI',"), true);
+  assert.equal(canPublishContent(() => "  LLM_MODE: 'PROMPT_ONLY',"), false);
+  assert.equal(canPublishContent(() => "  LLM_MODE: 'UNKNOWN',"), false);
+  assert.equal(canPublishContent(() => ''), false);
+  assert.equal(canPublishContent(() => { throw new Error('missing'); }), false);
 });

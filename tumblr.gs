@@ -3,7 +3,7 @@
  * 콘텐츠 파이프라인 v0.4의 code.gs, publish.gs와 함께 동작한다.
  *
  * 구조: publish_(channel, title, body)이 tumblr 채널을 만나면
- *       Tumblr API v2로 글을 올린다. 기본 상태는 draft(초안).
+ *       Tumblr API v2로 글을 올린다. 현재 상태는 published(공개).
  *
  * 필수 스크립트 속성(프로젝트 설정 -> 스크립트 속성):
  *   TUMBLR_CLIENT_ID      - tumblr.com/oauth/apps 의 OAuth Consumer Key
@@ -15,7 +15,7 @@
 
 const TUMBLR_CONFIG = {
   BLOG: 'seonminlaura.tumblr.com',  // 404가 나면 'seonminlaura'로 바꿔본다
-  STATUS: 'published',                  // 품질 검수 전까지 draft. 검수 후 'published'
+  STATUS: 'published',                  // 'draft' = 초안 저장, 'published' = 즉시 공개
   CHANNELS: ['tumblr'],             // 자동 발행 대상 채널
   TAGS: [],                         // 모든 글에 기본으로 붙일 태그. 예: ['seonmin laura']
 };
@@ -171,6 +171,7 @@ function tumblrGetToken_() {
 
 // publish_에서 tumblr 채널일 때 호출된다.
 function tumblrPublish_(title, body) {
+  if (!canPublish_('tumblr')) return null;
   let token = tumblrGetToken_();
   let res = tumblrPost_(token, title, body);
   if (res.getResponseCode() === 401) {
@@ -217,18 +218,20 @@ function toNpfContent_(title, body) {
 
 // ---------- 테스트 / 보조 ----------
 
-// 발행 동작 점검용: 테스트 글 하나를 Tumblr에 초안으로 올린다.
+// 발행 동작 점검용: 현재 STATUS에 따라 저장한다 (published면 즉시 공개).
 function tumblrTestDraft() {
+  if (!canPublish_('tumblr')) return null;
   const r = tumblrPublish_(
     '파이프라인 발행 테스트',
-    '이 글은 Tumblr 자동 발행 테스트입니다.\n\n이 문단이 Tumblr에서 문단으로 나뉘어 보이면 NPF 변환도 정상이에요.\n\n이 글은 초안 상태라 독자에게는 보이지 않습니다.');
+    '이 글은 Tumblr 자동 발행 테스트입니다.\n\n이 문단이 Tumblr에서 문단으로 나뉘어 보이면 NPF 변환도 정상이에요.\n\n이 글은 TUMBLR_CONFIG.STATUS 설정에 따라 공개될 수 있습니다.');
   Logger.log('업로드 성공: id ' + (r.id || '-') + ', 상태: ' + (r.state || '-'));
-  log_('SUCCESS', 'tumblrTestDraft', 'tumblr', 'Tumblr 초안 업로드 성공: id ' + (r.id || '-'), '파이프라인 발행 테스트');
+  log_('SUCCESS', 'tumblrTestDraft', 'tumblr', 'Tumblr 테스트 업로드 성공: id ' + (r.id || '-'), '파이프라인 발행 테스트');
 }
 
 // Tumblr 초안을 발행(published)으로 전환한다. postId는 tumblrTestDraft 로그의 id 또는
 // Tumblr 대시보드의 게시물 관리에서 확인할 수 있다.
 function tumblrPublishById(postId) {
+  if (!canPublish_('tumblr')) return null;
   let token = tumblrGetToken_();
 
   // 1단계: 기존 글의 NPF 내용을 가져온다

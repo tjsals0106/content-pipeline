@@ -1,0 +1,29 @@
+name: check-validate
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'check.gs'
+      - '.github/workflows/check-validate.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'check.gs'
+      - '.github/workflows/check-validate.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: 구문 검사
+        # Node는 .gs 확장자를 모르므로 stdin으로 넘긴다.
+        run: node --check < check.gs

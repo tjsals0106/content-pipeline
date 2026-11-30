@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CHANNELS, CHANNEL_KEYS, channelRefreshToken, expectedChannelId } from './lib/channels.mjs';
-import { QuotaExceededError, getAccessToken, requireEnv } from './lib/google.mjs';
+import { canPublishContent, QuotaExceededError, getAccessToken, requireEnv } from './lib/google.mjs';
 import { listManifestFiles, loadManifest, validateManifests, videosDir, writeManifestFields } from './lib/manifest.mjs';
 import { resolveDriveFile, downloadDriveFile } from './lib/drive.mjs';
 import { buildInsertBody, getMyChannel, listRecentUploads, resumableUpload } from './lib/youtube.mjs';
@@ -45,8 +45,9 @@ export function parseDailyLimit(value) {
 }
 
 export async function runUpload({
-  args = [], env = process.env, fetchImpl = fetch, now = () => new Date(), sleep, probe = probeVideo, tmpDir,
+  args = [], env = process.env, fetchImpl = fetch, now = () => new Date(), sleep, probe = probeVideo, tmpDir, canPublish = canPublishContent,
 } = {}) {
+  if (!canPublish()) return 0;
   const dryRun = env.DRY_RUN === 'true';
   const all = listManifestFiles(videosDir(env)).map(loadManifest);
   const targetsArg = args.filter(Boolean).map((a) => path.resolve(a));
