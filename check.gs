@@ -276,7 +276,7 @@ function youtubeEvidence_(manifestChannel, ctx) {
       const pubMs = m.published_at ? parseTime_(m.published_at) : Infinity;
       if (pubMs >= ctx.win.endMs) {
         const due = isoWeekFridayMs_(m.publish_week);
-        out.push({ timeMs: isNaN(due) ? parseTime_(m.uploaded_at) : due, url: url, state: 'unpublished', note: 'unlisted 업로드만 됨 (' + m.file + ')' });
+        out.push({ timeMs: isNaN(due) ? parseTime_(m.uploaded_at) : Math.max(due, parseTime_(m.uploaded_at)), url: url, state: 'unpublished', note: 'unlisted 업로드만 됨 (' + m.file + ')' });
       }
     }
   });
