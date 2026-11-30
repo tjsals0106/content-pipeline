@@ -242,7 +242,7 @@ function processChannel_(file, ch, title, meta, state) {
         return 'failed'; // 이 채널은 건너뛰고 나머지 채널은 계속 처리
       }
     } else {
-      body = prompt + '\n\n---\n\n[PROMPT_ONLY 모드] 위 프롬프트를 챗봇에 붙여넣어 초안을 만든 뒤 이 문서를 교체하세요. 이 줄부터는 복사하지 마세요.';
+      body = prompt + PROMPT_ONLY_NOTICE;
     }
     if (CONFIG.DRY_RUN) {
       log_('SUCCESS', file.getName(), ch, '[DRYRUN] 초안 생성 생략', title);
@@ -349,6 +349,9 @@ function canPublish_(channel) {
 // 최초 시도 + 최대 2회 재시도. 초안 문서는 다시 만들지 않는다.
 function publishWithRetry_(channel, title, body, meta, fileName) {
   if (!canPublish_(channel)) return null;
+  if (isPromptOnlyBody_(body)) {
+    throw new Error('PROMPT_ONLY 프롬프트/작성 지시가 포함된 본문은 발행할 수 없음 (' + channel + ')');
+  }
   for (let attempt = 0; attempt <= 2; attempt++) {
     try {
       return publish_(channel, title, body, meta);
@@ -365,6 +368,18 @@ function publishWithRetry_(channel, title, body, meta, fileName) {
 }
 
 // ---------- 헬퍼 ----------
+
+const PROMPT_ONLY_MARKER = '[PROMPT_ONLY 모드] 위 프롬프트를 챗봇에 붙여넣어';
+const PROMPT_ONLY_NOTICE = '\n\n---\n\n' + PROMPT_ONLY_MARKER + ' 초안을 만든 뒤 이 문서를 교체하세요. 이 줄부터는 복사하지 마세요.';
+
+// 본문이 PROMPT_ONLY 안내 문구나 미생성 프롬프트 템플릿인지 검사한다.
+function isPromptOnlyBody_(body) {
+  const text = String(body || '');
+  if (text.indexOf(PROMPT_ONLY_MARKER) !== -1) return true;
+  return text.indexOf('[역할]') !== -1
+    && text.indexOf('[원본 메모]') !== -1
+    && text.indexOf('[작성 지시]') !== -1;
+}
 
 function pipeRoot_() {
   const parent = getOrCreateFolder_(DriveApp.getRootFolder(), CONFIG.PARENT_NAME);

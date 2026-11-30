@@ -172,6 +172,11 @@ function tumblrGetToken_() {
 // publish_에서 tumblr 채널일 때 호출된다.
 function tumblrPublish_(title, body) {
   if (!canPublish_('tumblr')) return null;
+  if (typeof assertPublishableBody_ === 'function') {
+    assertPublishableBody_('tumblr', body);
+  } else if (String(body || '').indexOf('[PROMPT_ONLY 모드] 위 프롬프트를 챗봇에 붙여넣어') !== -1) {
+    throw new Error('PROMPT_ONLY 프롬프트/작성 지시가 포함된 본문은 발행할 수 없음 (tumblr)');
+  }
   let token = tumblrGetToken_();
   let res = tumblrPost_(token, title, body);
   if (res.getResponseCode() === 401) {

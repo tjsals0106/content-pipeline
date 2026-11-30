@@ -93,6 +93,11 @@ function instagramPublish_(channel, title, body, meta, force) {
   if (!canPublish_(channel)) return null;
   const account = IG_CHANNELS[channel];
   if (!account) throw new Error('Instagram 채널이 아님: ' + channel);
+  if (typeof assertPublishableBody_ === 'function') {
+    assertPublishableBody_(channel, body);
+  } else if (String(body || '').indexOf('[PROMPT_ONLY 모드] 위 프롬프트를 챗봇에 붙여넣어') !== -1) {
+    throw new Error('PROMPT_ONLY 프롬프트/작성 지시가 포함된 본문은 발행할 수 없음 (' + channel + ')');
+  }
   if (!force && IG_CONFIG.MODE !== 'publish') {
     log_('INFO', '-', channel, 'Instagram 자동 발행 OFF (IG_CONFIG.MODE). 초안 문서만 생성.');
     return null;

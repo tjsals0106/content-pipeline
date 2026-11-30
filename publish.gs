@@ -54,10 +54,21 @@ function wpRedirectUri_() {
 
 // ---------- 발행 ----------
 
+// PROMPT_ONLY 프롬프트나 작성 지시가 외부 채널로 나가지 않게 차단한다.
+function assertPublishableBody_(channel, body) {
+  const isPrompt = typeof isPromptOnlyBody_ === 'function'
+    ? isPromptOnlyBody_(body)
+    : (String(body || '').indexOf('[PROMPT_ONLY 모드] 위 프롬프트를 챗봇에 붙여넣어') !== -1);
+  if (isPrompt) {
+    throw new Error('PROMPT_ONLY 프롬프트/작성 지시가 포함된 본문은 발행할 수 없음 (' + channel + ')');
+  }
+}
+
 // code.gs의 processMemo_에서 초안 생성 성공 후 호출된다.
 // WordPress / Instagram / Tumblr로 분기하고, 나머지 채널은 건너뛴다.
 function publish_(channel, title, body, meta) {
   if (!canPublish_(channel)) return null;
+  assertPublishableBody_(channel, body);
   // Instagram 채널은 초안 없이 즉시 발행한다 (instagram.gs). MODE가 'publish'일 때만 동작.
   if (typeof IG_CHANNELS !== 'undefined' && IG_CHANNELS[channel]) {
     return instagramPublish_(channel, title, body, meta, false);
