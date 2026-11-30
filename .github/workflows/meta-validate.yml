@@ -1,0 +1,30 @@
+name: meta-validate
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/meta/**'
+      - '.github/workflows/meta-*.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/meta/**'
+      - '.github/workflows/meta-*.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+
+      - name: 단위 테스트
+        run: npm test
+        working-directory: scripts/meta
