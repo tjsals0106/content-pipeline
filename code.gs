@@ -277,16 +277,19 @@ function processChannel_(file, ch, title, meta, state) {
       cs.publishing = true;
       savePubState_(file, state);
     },
+    // 요청이 예외로 끝났으면 발행되지 않은 것이므로, 재시도 대기 중에 끊겨도 다음 실행에서 재시도되게 표시를 지운다.
+    onPublishFailed: function () {
+      if (!cs.publishing) return;
+      delete cs.publishing;
+      savePubState_(file, state);
+    },
   });
   let result;
   try {
     // publish_ 내부의 채널 필터에 따라 지원하지 않는 채널은 건너뛴다.
     result = publishWithRetry_(ch, title, body, pubMeta, file.getName());
   } catch (e) {
-    if (cs.publishing) {
-      delete cs.publishing;
-      savePubState_(file, state);
-    }
+    pubMeta.onPublishFailed();
     log_('ERROR', file.getName(), ch, '발행 실패 (최대 2회 재시도 종료): ' + e.message + ' (다음 실행에서 발행만 재시도)', title, e.retries || 0);
     return 'failed';
   }
@@ -350,6 +353,7 @@ function publishWithRetry_(channel, title, body, meta, fileName) {
     try {
       return publish_(channel, title, body, meta);
     } catch (e) {
+      if (meta && typeof meta.onPublishFailed === 'function') meta.onPublishFailed();
       if (attempt === 2) {
         e.retries = attempt;
         throw e;
