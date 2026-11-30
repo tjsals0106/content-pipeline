@@ -171,16 +171,17 @@ function processMemo_(file, channels) {
     try {
       const doc = createDraftDoc_(ch, title, body);
       log_('SUCCESS', file.getName(), ch, '초안 생성 완료: ' + doc.getUrl(), title);
+      if (!canPublish_(ch)) return;
       // publish_ 내부의 채널 필터에 따라 지원하지 않는 채널은 건너뛴다.
       try {
-        const result = publish_(ch, title, body, meta);
+        const result = publishWithRetry_(ch, title, body, meta, file.getName());
         if (result) {
           log_('SUCCESS', file.getName(), ch, '발행 완료: ' + (result.URL || ''), title);
         } else {
           log_('SKIP', file.getName(), ch, '자동 발행 미지원 채널', title);
         }
       } catch (e) {
-        log_('ERROR', file.getName(), ch, '발행 실패: ' + e.message, title);
+        log_('ERROR', file.getName(), ch, '발행 실패 (최대 2회 재시도 종료): ' + e.message, title, e.retries || 0);
       }
     } catch (e) {
       log_('ERROR', file.getName(), ch, '초안 문서 생성 실패: ' + e.message, title);
@@ -190,6 +191,32 @@ function processMemo_(file, channels) {
   // 요일이 바뀌면 담당 채널도 바뀌므로, 인박스에 남기면 내일 다른 요일의 채널로
   // 같은 메모가 중복 발행된다. 실패 채널은 로그 시트의 ERROR 행으로 추적한다.
   moveToProcessed_(file);
+}
+
+// 완성 글 생성 모드에서만 발행한다. 수동 테스트/공개 전환도 예외 없이 막는다.
+function canPublish_(channel) {
+  if (CONFIG.LLM_MODE === 'GEMINI') return true;
+  log_('SKIP', '-', channel || '-', CONFIG.LLM_MODE === 'PROMPT_ONLY'
+    ? 'PROMPT_ONLY 모드라 게시 생략'
+    : '완성 글 생성 모드가 아니라 게시 생략 (LLM_MODE)');
+  return false;
+}
+
+// 최초 시도 + 최대 2회 재시도. 초안 문서는 다시 만들지 않는다.
+function publishWithRetry_(channel, title, body, meta, fileName) {
+  if (!canPublish_(channel)) return null;
+  for (let attempt = 0; attempt <= 2; attempt++) {
+    try {
+      return publish_(channel, title, body, meta);
+    } catch (e) {
+      if (attempt === 2) {
+        e.retries = attempt;
+        throw e;
+      }
+      log_('INFO', fileName, channel, '발행 실패, 2초 후 재시도 ' + (attempt + 1) + '/2: ' + e.message, title, attempt + 1);
+      Utilities.sleep(2000);
+    }
+  }
 }
 
 // ---------- 헬퍼 ----------
