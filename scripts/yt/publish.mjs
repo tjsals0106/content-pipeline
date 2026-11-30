@@ -2,7 +2,7 @@
 // 업로드된(unlisted) 영상 중 공개 주차가 된 것을 public으로 전환하고 published_at을 기록한다.
 import { pathToFileURL } from 'node:url';
 import { CHANNELS, CHANNEL_KEYS, channelRefreshToken, expectedChannelId } from './lib/channels.mjs';
-import { QuotaExceededError, getAccessToken } from './lib/google.mjs';
+import { canPublishContent, QuotaExceededError, getAccessToken } from './lib/google.mjs';
 import { listManifestFiles, loadManifest, validateManifests, videosDir, writeManifestFields } from './lib/manifest.mjs';
 import { getMyChannel, listVideoStatuses, setPublic } from './lib/youtube.mjs';
 import { kstIsoWeek } from './lib/time.mjs';
@@ -15,7 +15,8 @@ export function selectDue(manifests, currentWeek) {
     .sort((a, b) => String(a.data.uploaded_at).localeCompare(String(b.data.uploaded_at)) || a.name.localeCompare(b.name));
 }
 
-export async function runPublish({ env = process.env, fetchImpl = fetch, now = () => new Date() } = {}) {
+export async function runPublish({ env = process.env, fetchImpl = fetch, now = () => new Date(), canPublish = canPublishContent } = {}) {
+  if (!canPublish()) return 0;
   const dryRun = env.DRY_RUN !== 'false';
   const parsedBatch = Number.parseInt(env.PUBLISH_BATCH_SIZE || '10', 10);
   const batch = Number.isInteger(parsedBatch) && parsedBatch > 0 ? parsedBatch : 10;
