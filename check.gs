@@ -60,7 +60,9 @@ function runWeeklyCheck() {
 }
 
 // sundayYmd: 'yyyy-MM-dd' 형식의 일요일 날짜 (서울 기준)
+// 인자 없이 실행하면(편집기의 실행 버튼) 직전에 끝난 주를 다시 점검한다.
 function checkWeek(sundayYmd) {
+  if (!sundayYmd) return runWeeklyCheck();
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(sundayYmd || ''));
   if (!m) throw new Error("checkWeek 인자는 'yyyy-MM-dd' 형식의 일요일 날짜여야 함: " + sundayYmd);
   const startMs = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) - KST_OFFSET_MS;
@@ -273,11 +275,21 @@ function youtubeEvidence_(manifestChannel, ctx) {
     if (m.uploaded_at) {
       const pubMs = m.published_at ? parseTime_(m.published_at) : Infinity;
       if (pubMs >= ctx.win.endMs) {
-        out.push({ timeMs: parseTime_(m.uploaded_at), url: url, state: 'unpublished', note: 'unlisted 업로드만 됨 (' + m.file + ')' });
+        const due = isoWeekFridayMs_(m.publish_week);
+        out.push({ timeMs: isNaN(due) ? parseTime_(m.uploaded_at) : due, url: url, state: 'unpublished', note: 'unlisted 업로드만 됨 (' + m.file + ')' });
       }
     }
   });
   return out;
+}
+
+// publish_week('2026-W48', ISO 주, KST)의 금요일 정오. 미리 올린 영상을 공개 예정 주에 '미공개'로 잡기 위해 쓴다.
+function isoWeekFridayMs_(isoWeek) {
+  const m = /^(\d{4})-W(\d{1,2})$/.exec(String(isoWeek || ''));
+  if (!m) return NaN;
+  const jan4 = Date.UTC(Number(m[1]), 0, 4);
+  const week1Monday = jan4 - ((new Date(jan4).getUTCDay() + 6) % 7) * DAY_MS;
+  return week1Monday + ((Number(m[2]) - 1) * 7 + 4) * DAY_MS + 12 * 3600 * 1000 - KST_OFFSET_MS;
 }
 
 function loadManifests_() {
@@ -301,7 +313,7 @@ function loadManifests_() {
 // 매니페스트의 최상위 한 줄 필드만 읽는다 (channel, youtube_id, uploaded_at, published_at).
 function parseManifest_(text) {
   const out = {};
-  ['channel', 'youtube_id', 'uploaded_at', 'published_at'].forEach(function (k) {
+  ['channel', 'youtube_id', 'uploaded_at', 'published_at', 'publish_week'].forEach(function (k) {
     const m = new RegExp('^' + k + ':[ \\t]*(.*)$', 'm').exec(text);
     let v = m ? m[1].replace(/\s+#.*$/, '').trim().replace(/^(['"])(.*)\1$/, '$2') : '';
     if (v === 'null' || v === '~') v = '';
