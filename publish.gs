@@ -65,12 +65,14 @@ function publish_(channel, title, body, meta) {
   if (WP_CONFIG.CHANNELS.indexOf(channel) === -1) {
     if (typeof TUMBLR_CONFIG !== 'undefined' &&
         TUMBLR_CONFIG.CHANNELS.indexOf(channel) !== -1) {
+      beforePublish_(meta);
       return tumblrPublish_(title, body);
     }
     return null;
   }
   const token = PropertiesService.getScriptProperties().getProperty('WP_ACCESS_TOKEN');
   if (!token) throw new Error('WP_ACCESS_TOKEN 없음. wpAuthorize_를 실행해 인증하세요.');
+  beforePublish_(meta);
   const res = UrlFetchApp.fetch(WP_API_BASE + '/posts/new', {
     method: 'post',
     contentType: 'application/json',
@@ -89,6 +91,12 @@ function publish_(channel, title, body, meta) {
       + (data.message || res.getContentText().slice(0, 200)));
   }
   return data; // data.URL, data.ID 등
+}
+
+// 글을 실제로 만드는 요청(되돌릴 수 없음) 직전에 호출한다. code.gs가 meta.onBeforePublish로
+// 발행 중 표시를 처리 기록에 남겨, 이후 실행이 끊겨도 같은 글을 다시 발행하지 않게 한다.
+function beforePublish_(meta) {
+  if (meta && typeof meta.onBeforePublish === 'function') meta.onBeforePublish();
 }
 
 // 본문 텍스트를 WordPress 본문 HTML로 바꾼다.
