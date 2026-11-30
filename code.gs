@@ -263,6 +263,12 @@ function processChannel_(file, ch, title, meta, state) {
     log_('SUCCESS', file.getName(), ch, '[DRYRUN] 발행 생략', title);
     return 'done';
   }
+  // 완성 글 생성 모드가 아니면 게시하지 않는다(canPublish_가 SKIP을 남김). 초안은 만들었으므로 처리 완료로 본다.
+  if (!canPublish_(ch)) {
+    cs.done = true;
+    savePubState_(file, state);
+    return 'done';
+  }
   // 발행기는 되돌릴 수 없는 생성 요청 직전에 onBeforePublish를 호출하고, 그때 표시를 남긴다.
   // 그 뒤 기록 저장 전에 실행이 끊기면 표시가 남아 다음 실행이 같은 글을 다시 발행하지 않는다('unknown').
   // 준비 단계(Instagram 컨테이너 생성·대기 등)에서 끊기면 표시가 없으므로 다음 실행에서 재시도한다.
@@ -275,13 +281,13 @@ function processChannel_(file, ch, title, meta, state) {
   let result;
   try {
     // publish_ 내부의 채널 필터에 따라 지원하지 않는 채널은 건너뛴다.
-    result = publish_(ch, title, body, pubMeta);
+    result = publishWithRetry_(ch, title, body, pubMeta, file.getName());
   } catch (e) {
     if (cs.publishing) {
       delete cs.publishing;
       savePubState_(file, state);
     }
-    log_('ERROR', file.getName(), ch, '발행 실패: ' + e.message + ' (다음 실행에서 발행만 재시도)', title);
+    log_('ERROR', file.getName(), ch, '발행 실패 (최대 2회 재시도 종료): ' + e.message + ' (다음 실행에서 발행만 재시도)', title, e.retries || 0);
     return 'failed';
   }
   delete cs.publishing;
@@ -326,6 +332,32 @@ function pendingChannels_(state) {
   return state.targets.filter(function (ch) {
     return !(state.channels[ch] && state.channels[ch].done);
   });
+}
+
+// 완성 글 생성 모드에서만 발행한다. 수동 테스트/공개 전환도 예외 없이 막는다.
+function canPublish_(channel) {
+  if (CONFIG.LLM_MODE === 'GEMINI') return true;
+  log_('SKIP', '-', channel || '-', CONFIG.LLM_MODE === 'PROMPT_ONLY'
+    ? 'PROMPT_ONLY 모드라 게시 생략'
+    : '완성 글 생성 모드가 아니라 게시 생략 (LLM_MODE)');
+  return false;
+}
+
+// 최초 시도 + 최대 2회 재시도. 초안 문서는 다시 만들지 않는다.
+function publishWithRetry_(channel, title, body, meta, fileName) {
+  if (!canPublish_(channel)) return null;
+  for (let attempt = 0; attempt <= 2; attempt++) {
+    try {
+      return publish_(channel, title, body, meta);
+    } catch (e) {
+      if (attempt === 2) {
+        e.retries = attempt;
+        throw e;
+      }
+      log_('INFO', fileName, channel, '발행 실패, 2초 후 재시도 ' + (attempt + 1) + '/2: ' + e.message, title, attempt + 1);
+      Utilities.sleep(2000);
+    }
+  }
 }
 
 // ---------- 헬퍼 ----------

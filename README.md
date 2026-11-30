@@ -20,7 +20,7 @@
 
 메모는 두 방식 중 아무거나 쓸 수 있다. 첫 줄부터 "필드: 값" 형식의 줄이 이어지면 스키마 메모로 인식되고, 스키마 줄이 끝난 뒤 나머지는 전부 본문이 된다. 첫 줄이 필드 형식이 아니면 스키마 없는 일반 메모로 판정해 전체가 본문이 되고, 제목은 본문 첫 줄에서 가져온다(# 접두사 제거, 최대 50자). 필드 값은 한 줄 안에 끝나야 하고, 본문이 빈 메모는 처리되지 않는다.
 
-스키마 필드는 전부 선택이며 다음 일곱 개다. 필드명 대소문자는 무시한다.
+스키마 필드는 전부 선택이며 다음 여덟 개다. 필드명 대소문자는 무시한다.
 
 - title: 제목. 생략하면 본문 첫 줄을 제목으로 쓴다
 - core_message: 본문. 지정하면 메모의 나머지 부분 대신 이 값이 본문이 된다
@@ -29,6 +29,7 @@
 - reference_url: 참고 링크
 - keywords: 키워드
 - source: 출처
+- image_url: 공개 이미지 URL. 일반 메모에서는 선택이지만 Instagram(insta_on, insta_off, meliv) 실제 발행에는 필수다
 
 스키마 메모 예시:
 
@@ -52,7 +53,11 @@ source: 개인 경험
 
 ## 파일 구조
 
-- code.gs : 파이프라인 전체 코드 (v0.4)
+- code.gs : 메모 처리·초안 생성·LLM 모드 발행 차단·발행 재시도 (v0.4)
+- publish.gs : 채널 발행 분기 및 WordPress 인증·발행
+- instagram.gs : Instagram 계정 연결·이미지/캡션 발행
+- tumblr.gs : Tumblr OAuth 인증·NPF 발행
+- scripts/yt/ : GitHub Actions용 YouTube 업로드·공개 전환 (Apps Script와 별도 실행)
 - naver_blog.txt : 네이버 블로그 포스트 템플릿
 - tistory.txt : 티스토리 매거진 포스트 템플릿
 - tumblr.txt : 텀블러 영문 감성 포스트 템플릿
@@ -68,9 +73,11 @@ source: 개인 경험
 
 ## 설계 결정
 
-- PROMPT_ONLY 모드: 초안 문서는 완성된 글이 아니라 "템플릿 + 메모"를 합친 프롬프트다. 이걸 챗봇에 붙여넣어 실제 초안을 받은 다음 문서를 교체한다. 글의 목소리는 사람이 유지하고, 기계는 뼈대만 잡는 구조.
+- PROMPT_ONLY 모드: 초안 문서는 완성된 글이 아니라 "템플릿 + 메모"를 합친 프롬프트다. 이걸 챗봇에 붙여넣어 실제 초안을 받은 다음 문서를 교체한다. 글의 목소리는 사람이 유지하고, 기계는 뼈대만 잡는 구조. `GEMINI`가 아닌 모든 모드에서는 발행 함수 호출 전에 차단하고 생략 로그만 남긴다. 수동 테스트·기존 글 공개 전환에도 동일하게 적용한다.
 - 키 관리: API 키는 코드에 넣지 않고 Apps Script의 Script Properties(GEMINI_API_KEY)에서 읽는다.
 - 실패 처리: 채널별 처리 기록을 스크립트 속성 `PUB_STATE_<메모 파일 ID>`에 저장하고, 실패 채널만 다음 실행에서 재시도한다.
+  - 한 실행 안에서는 발행이 실패하면 2초 간격으로 최대 2회 재시도한다(최초 포함 최대 3회). 그래도 실패하면 그 채널을 실패로 기록하고 다음 실행에서 다시 처리한다.
+  - 완성 글 생성 모드(`GEMINI`)가 아니면 초안만 만들고 게시는 생략하며, 그 채널은 처리 완료로 본다.
   - 대상 채널은 첫 실행 때 고정된다. 요일이 바뀌어도 재시도는 처음 정한 채널에만 하고 그날 요일의 채널로 새로 발행하지 않는다. 첫 실행 뒤 메모의 target_channels를 고쳐도 반영되지 않는다.
   - 성공한 채널(초안 생성 + 발행 성공 또는 자동 발행 미지원)은 기록에 완료로 남아 다시 발행되지 않는다.
   - 초안은 만들었지만 발행에 실패한 채널은 초안을 새로 만들지 않고 기존 초안 문서의 본문으로 발행만 다시 한다. 초안 생성(템플릿 없음, LLM 실패, 문서 생성 실패)에서 실패한 채널은 초안부터 다시 만든다.
@@ -82,7 +89,7 @@ source: 개인 경험
 
 ## 설치
 
-1. Apps Script 프로젝트를 만들고 code.gs를 붙여넣는다
+1. Apps Script 프로젝트를 만들고 code.gs, publish.gs, instagram.gs, tumblr.gs를 각각 같은 이름의 파일에 붙여넣는다
 2. setupFolders()를 한 번 실행하면 인박스 / templates / 초안 / processed 폴더와 로그 시트가 자동으로 만들어진다
 3. 폴더 위치를 바꾸고 싶으면 CONFIG의 ROOT_NAME을 수정한다. 폴더는 ID가 아니라 이름으로 찾는다
 4. Gemini 자동 생성 모드를 쓸 때만: Script Properties에 GEMINI_API_KEY를 등록한다 (기본 PROMPT_ONLY모드에서는 필요 없다)
@@ -101,7 +108,9 @@ source: 개인 경험
 
 ## 현재 상태
 
-v0.4 설치 완료, 1차 실행 테스트 성공. 메모가 채널에 매핑되고 초안 문서가 생성되고 인박스가 정리되기까지 전 구간을 확인했다. 다음 단계는 naver_blog 채널로 프롬프트부터 실제 초안까지의 첫 루프를 완주하는 것.
+2026-11-30 저장소 코드 기준: v0.4 설치·1차 실행과 11/20 naver_blog 첫 루프 실측을 완료했다(위 1회 실측 참고). 실제 Apps Script 배포 상태는 저장소만으로 확인할 수 없다.
+
+현재 `CONFIG.LLM_MODE`는 `PROMPT_ONLY`다. 초안 문서는 프롬프트이며 모든 채널 게시를 생략한다. `IG_CONFIG.MODE`는 `publish`(off 아님), `TUMBLR_CONFIG.STATUS`는 `published`, `WP_CONFIG.STATUS`는 `draft`지만, 완성 글 생성 모드 `GEMINI`일 때만 해당 발행 설정이 적용된다. `GEMINI`로 바꾸기 전 각 채널의 공개 설정과 이미지 URL을 확인한다. 11/30 보완으로 공통 모드 차단 및 Apps Script 자동 발행 최대 2회 재시도를 추가했다. 실제 외부 채널 발행은 이번 코드 수정에서 실행하지 않았다.
 
 ## LLM 제공자
 
@@ -118,7 +127,9 @@ v0.4 설치 완료, 1차 실행 테스트 성공. 메모가 채널에 매핑되�
 
 ## 유튜브 영상 파이프라인 (GitHub Actions)
 
-위 Apps Script 파이프라인과 별개로, `videos/` 매니페스트와 GitHub Actions로 세 채널(Seonmin MOV, Meliv Music, Viriditas Worship)에 영상을 unlisted 업로드하고 매주 금요일 21:17 KST에 public으로 전환한다. 설계와 운영은 [docs/youtube-pipeline.md](docs/youtube-pipeline.md) 참고.
+실행 환경은 Apps Script와 별개지만, 업로드·공개 진입점은 저장소 `code.gs`의 `LLM_MODE`도 먼저 확인한다. `PROMPT_ONLY`이거나 설정을 읽지 못하면 API 호출 없이 게시를 생략한다. 따라서 YouTube를 재개하려면 저장소도 `GEMINI`여야 하며, Apps Script에만 설정을 바꿔도 Actions에는 반영되지 않는다. 기존 `DRY_RUN`/`YT_PUBLISH_ENABLED` 안전장치는 그대로 유지한다. 실패 영상은 성공 ID/공개 시각이 기록되지 않아 다음 예약 실행 때 다시 대상이 되는 기존 재시도 방식을 유지한다.
+
+ `videos/` 매니페스트와 GitHub Actions로 세 채널(Seonmin MOV, Meliv Music, Viriditas Worship)에 영상을 unlisted 업로드하고 매주 금요일 21:17 KST에 public으로 전환한다. 설계와 운영은 [docs/youtube-pipeline.md](docs/youtube-pipeline.md) 참고.
 
 ### 리프레시 토큰 재발급
 

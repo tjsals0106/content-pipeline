@@ -7,8 +7,8 @@
  * 스크립트 속성에 넣어두기만 하면 된다. API 호스트는 graph.facebook.com.
  *
  * 주의: Instagram API에는 '초안' 개념이 없다. media_publish 호출 순간 즉시 공개된다.
- *       IG_CONFIG.MODE가 'publish'일 때만 실제 발행하고 기본값 'off'에서는
- *       초안 문서만 만들고 발행을 건너뛴다.
+ *       현재 IG_CONFIG.MODE는 'publish'다. 'off'면 자동 발행을 건너뛴다.
+ *       LLM_MODE가 완성 글 생성 모드가 아니면 force 테스트도 발행하지 않는다.
  *
  * 필수 스크립트 속성(프로젝트 설정 - 스크립트 속성):
  *   IG_TOKEN_ON, IG_TOKEN_OFF, IG_TOKEN_MELIV - 대시보드에서 발급한 계정별 토큰
@@ -90,6 +90,7 @@ function igGetUserId_(account, token) {
 // publish_에서 호출된다. Instagram은 초안이 없고 즉시 공개되므로 MODE가 'publish'일 때만 동작.
 // force가 true면 MODE와 무관하게 발행한다(테스트용).
 function instagramPublish_(channel, title, body, meta, force) {
+  if (!canPublish_(channel)) return null;
   const account = IG_CHANNELS[channel];
   if (!account) throw new Error('Instagram 채널이 아님: ' + channel);
   if (!force && IG_CONFIG.MODE !== 'publish') {
@@ -199,6 +200,7 @@ function instaStatus() {
 // 발행 동작 점검용: 테스트 게시물을 실제로 올린다. 즉시 공개되니 주의!
 // 게시 후 인스타 앱에서 바로 삭제하면 된다. 에디터 실행 버튼은 인자를 못 넘기므로 기본값 on.
 function instaTestPost(account) {
+  if (!canPublish_('instagram')) return null;
   account = account || 'on';  // off/meliv 테스트 시 이 따옴표 안 값만 바꾼다.
   if (!IG_ACCOUNTS[account]) throw new Error("계정은 'on', 'off', 'meliv' 중 하나여야 함: " + account);
   const channel = account === 'on' ? 'insta_on' : (account === 'off' ? 'insta_off' : 'meliv');

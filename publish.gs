@@ -55,8 +55,9 @@ function wpRedirectUri_() {
 // ---------- 발행 ----------
 
 // code.gs의 processMemo_에서 초안 생성 성공 후 호출된다.
-// WP_CONFIG.CHANNELS에 없는 채널은 조용히 건너뛴다(다른 채널 자동 발행은 아직 미지원).
+// WordPress / Instagram / Tumblr로 분기하고, 나머지 채널은 건너뛴다.
 function publish_(channel, title, body, meta) {
+  if (!canPublish_(channel)) return null;
   // Instagram 채널은 초안 없이 즉시 발행한다 (instagram.gs). MODE가 'publish'일 때만 동작.
   if (typeof IG_CHANNELS !== 'undefined' && IG_CHANNELS[channel]) {
     return instagramPublish_(channel, title, body, meta, false);
@@ -112,6 +113,7 @@ function toWpHtml_(text) {
 
 // 발행 동작 점검용: 테스트 글 하나를 WordPress에 초안으로 올린다.
 function wpTestDraft() {
+  if (!canPublish_('wordpress')) return null;
   const r = publish_(
     'wordpress',
     '파이프라인 발행 테스트',
@@ -123,6 +125,7 @@ function wpTestDraft() {
 // 초안을 실제 발행(public)으로 전환한다. postId는 wpTestDraft 로그의 ID 또는
 // WordPress 관리 화면(게시물 -> 초안)에서 확인할 수 있다.
 function wpPublishById(postId) {
+  if (!canPublish_('wordpress')) return null;
   const token = PropertiesService.getScriptProperties().getProperty('WP_ACCESS_TOKEN');
   if (!token) throw new Error('WP_ACCESS_TOKEN 없음. wpAuthorize_를 실행해 인증하세요.');
   const res = UrlFetchApp.fetch(WP_API_BASE + '/posts/' + postId, {

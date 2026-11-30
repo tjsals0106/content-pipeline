@@ -1,3 +1,20 @@
+import { readFileSync } from 'node:fs';
+
+// 저장소의 Apps Script 설정을 함께 확인한다. 누락/알 수 없는 모드도 안전하게 차단한다.
+export function canPublishContent(readSource = () => readFileSync(new URL('../../../code.gs', import.meta.url), 'utf8')) {
+  let mode;
+  try {
+    const source = readSource();
+    mode = source.match(/^\s*LLM_MODE:\s*'([^']+)'\s*,/m)?.[1];
+  } catch {
+    // 설정 파일을 읽지 못하면 발행하지 않는다.
+  }
+  if (mode === 'GEMINI') return true;
+  console.log(mode === 'PROMPT_ONLY' ? 'PROMPT_ONLY 모드라 게시 생략 (YouTube)'
+    : '완성 글 생성 모드 확인 불가: 게시 생략 (YouTube)');
+  return false;
+}
+
 export const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 
 export const SCOPES = Object.freeze({
