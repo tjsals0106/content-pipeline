@@ -129,7 +129,7 @@ source: 개인 경험
 
 실행 환경은 Apps Script와 별개지만, 업로드·공개 진입점은 저장소 `code.gs`의 `LLM_MODE`도 먼저 확인한다. `PROMPT_ONLY`이거나 설정을 읽지 못하면 API 호출 없이 게시를 생략한다. 따라서 YouTube를 재개하려면 저장소도 `GEMINI`여야 하며, Apps Script에만 설정을 바꿔도 Actions에는 반영되지 않는다. 기존 `DRY_RUN`/`YT_PUBLISH_ENABLED` 안전장치는 그대로 유지한다. 실패 영상은 성공 ID/공개 시각이 기록되지 않아 다음 예약 실행 때 다시 대상이 되는 기존 재시도 방식을 유지한다.
 
- `videos/` 매니페스트와 GitHub Actions로 세 채널(Seonmin MOV, Meliv Music, Viriditas Worship)에 영상을 unlisted 업로드하고 매주 금요일 21:17 KST에 public으로 전환한다. 설계와 운영은 [docs/youtube-pipeline.md](docs/youtube-pipeline.md) 참고.
+`videos/` 매니페스트와 GitHub Actions로 세 채널(Seonmin MOV, Meliv Music, Viriditas Worship)에 영상을 unlisted 업로드하고 매주 금요일 21:17 KST에 public으로 전환한다. 설계와 운영은 [docs/youtube-pipeline.md](docs/youtube-pipeline.md) 참고. 또한 매주 월요일 09:13 KST에 세 채널의 공개·보류함 댓글을 정리해 악플을 숨기고 좋은 댓글만 요약하는 파이프라인은 [docs/youtube-comments.md](docs/youtube-comments.md)를 본다.
 
 ### 리프레시 토큰 재발급
 

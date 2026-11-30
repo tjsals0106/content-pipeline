@@ -82,7 +82,7 @@
 | `meliv_music` | Meliv Music | 채널 운영 계정 (계정 B) | `YT_MELIV_REFRESH_TOKEN` |
 | `viriditas_worship` | Viriditas Worship | 채널 운영 계정 (계정 B) | `YT_VIRIDITAS_REFRESH_TOKEN` |
 
-채널 토큰은 브랜드 계정 기반이라 YouTube 스코프(`youtube.upload`, `youtube`)만 가진다. 드라이브 접근은 `DRIVE_REFRESH_TOKEN`(Drive 소유 계정 A, `drive.readonly`)으로만 한다.
+채널 토큰은 브랜드 계정 기반이라 YouTube 스코프(`youtube.upload`, `youtube`, `youtube.force-ssl`)만 가진다. 드라이브 접근은 `DRIVE_REFRESH_TOKEN`(Drive 소유 계정 A, `drive.readonly`)으로만 한다. 주간 댓글 정리 파이프라인은 [`docs/youtube-comments.md`](youtube-comments.md)를 본다.
 
 ### 3.2 Actions secrets (레포 단위)
 
@@ -169,7 +169,7 @@
 | private 영상 | 사람이 의도적으로 바꾼 것으로 보고 스킵 + 경고 |
 | 로그 | Actions 로그 + Step Summary 표. `LOG_SHEET_WEBHOOK_URL`이 있으면 로그 시트로 요약 POST (10장) |
 | 실패 알림 | 업로드·공개·keepalive 잡이 실패하면 `yt-failure-issue.yml`이 `[yt] <워크플로> 실패` 이슈를 연다. 같은 제목의 열린 이슈가 있으면 댓글로 실행 링크만 추가. 본문은 실행 링크·이벤트·커밋만 |
-| keepalive | `yt-keepalive.yml`이 매월 1일 03:41 UTC에 예약 워크플로(`yt-upload`, `yt-publish`, `yt-keepalive`) 중 활성(`active`)이거나 무활동으로 잠긴(`disabled_inactivity`) 것에 Actions API(`PUT .../workflows/<파일>/enable`)를 호출해 무활동 타이머를 갱신·재활성화. 사람이 수동으로 끈 워크플로는 건드리지 않는다. 커밋을 만들지 않는다 |
+| keepalive | `yt-keepalive.yml`이 매월 1일 03:41 UTC에 예약 워크플로(`yt-upload`, `yt-publish`, `yt-comments`, `yt-keepalive`) 중 활성(`active`)이거나 무활동으로 잠긴(`disabled_inactivity`) 것에 Actions API(`PUT .../workflows/<파일>/enable`)를 호출해 무활동 타이머를 갱신·재활성화. 사람이 수동으로 끈 워크플로는 건드리지 않는다. 커밋을 만들지 않는다 |
 | 운영 시작 | 업로드 테스트를 마치면 저장소 변수 `YT_PUBLISH_ENABLED=true`로 설정해 금요일 cron 실공개를 켠다 |
 | 기록 커밋 | `github-actions[bot]`이 main에 `videos/` 변경만 커밋. 업로드·공개 잡은 `github.ref == 'refs/heads/main'`일 때만 실행되고 `ref: main`으로 체크아웃해 `git push origin HEAD:main`으로만 기록한다. 업로드·공개는 concurrency 그룹이 달라 동시에 기록할 수 있으므로 `scripts/yt/push-manifests.sh`가 기본 총 3회 push 시도(최초 포함, `PUSH_ATTEMPTS`), 매 시도 전 `pull --rebase` 후 push하고, 끝내 실패하거나 rebase가 충돌하면 `::error::`와 Step Summary에 남기고 잡을 실패시킨다(실패 이슈 생성). 이때 기록이 누락되므로 2.2절의 수동 복구가 필요하다. main 브랜치 보호 규칙이 bot push를 막으면 기록 단계가 실패하므로 보호 규칙 설정 시 예외가 필요 |
 

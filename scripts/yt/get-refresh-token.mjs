@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 로컬에서 1회 실행해 리프레시 토큰을 발급한다.
 //   YT_CLIENT_ID=... YT_CLIENT_SECRET=... node scripts/yt/get-refresh-token.mjs --scope youtube
-//   --scope youtube : 채널 토큰 (youtube.upload + youtube). 동의 화면에서 대상 브랜드 채널을 선택
+//   --scope youtube : 채널 토큰 (youtube.upload + youtube + youtube.force-ssl). 동의 화면에서 대상 브랜드 채널을 선택
 //   --scope drive   : 드라이브 다운로드 토큰 (drive.readonly). Drive 소유 계정(A)으로 동의
 //   --out <경로>    : 토큰 파일 경로 (기본 ~/.yt-tokens/<scope>-<시각>.token)
 // 토큰은 화면에 출력하지 않고 소유자만 읽을 수 있는 파일(0600, 디렉터리 0700)에 쓴다.

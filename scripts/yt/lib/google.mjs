@@ -18,7 +18,11 @@ export function canPublishContent(readSource = () => readFileSync(new URL('../..
 export const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 
 export const SCOPES = Object.freeze({
-  youtube: ['https://www.googleapis.com/auth/youtube.upload', 'https://www.googleapis.com/auth/youtube'],
+  youtube: [
+    'https://www.googleapis.com/auth/youtube.upload',
+    'https://www.googleapis.com/auth/youtube',
+    'https://www.googleapis.com/auth/youtube.force-ssl',
+  ],
   drive: ['https://www.googleapis.com/auth/drive.readonly'],
 });
 

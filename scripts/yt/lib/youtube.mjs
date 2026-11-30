@@ -169,3 +169,108 @@ export async function setPublic(token, videoId, currentStatus, { fetchImpl = fet
   if (!res.ok) throw await apiErrorFromResponse(res, 'videos.update');
   return res.json();
 }
+
+const VALID_MODERATION_STATUSES = new Set(['published', 'heldForReview', 'rejected']);
+
+function normalizeComment(raw, { moderationStatus, videoId, isReply = false }) {
+  const s = raw.snippet ?? {};
+  const actualStatus = VALID_MODERATION_STATUSES.has(s.moderationStatus)
+    ? s.moderationStatus
+    : moderationStatus;
+  return {
+    id: raw.id,
+    videoId: s.videoId ?? videoId ?? '',
+    parentId: isReply ? (s.parentId ?? null) : null,
+    isReply,
+    authorDisplayName: s.authorDisplayName ?? '',
+    authorChannelId: s.authorChannelId?.value ?? '',
+    text: s.textOriginal ?? s.textDisplay ?? '',
+    likeCount: Number(s.likeCount ?? 0),
+    publishedAt: s.publishedAt ?? '',
+    updatedAt: s.updatedAt ?? s.publishedAt ?? '',
+    moderationStatus: actualStatus,
+  };
+}
+
+// commentThreads.list (1 unit/페이지, allThreadsRelatedToChannelId 사용 — search.list 미사용)
+// moderationStatus: 'published' | 'heldForReview'
+export async function listChannelCommentThreads(
+  token,
+  channelId,
+  { moderationStatus = 'published', sinceIso = null, maxPages = 5, fetchImpl = fetch } = {},
+) {
+  const comments = [];
+  let pageToken = null;
+  let pagesFetched = 0;
+  let truncated = false;
+  const sinceMs = sinceIso ? Date.parse(sinceIso) : null;
+
+  for (let page = 0; page < maxPages; page++) {
+    const params = new URLSearchParams({
+      part: 'snippet,replies',
+      allThreadsRelatedToChannelId: channelId,
+      moderationStatus,
+      textFormat: 'plainText',
+      maxResults: '100',
+      order: 'time',
+    });
+    if (pageToken) params.set('pageToken', pageToken);
+
+    const res = await fetchImpl(`${API}/commentThreads?${params}`, { headers: auth(token) });
+    if (!res.ok) throw await apiErrorFromResponse(res, `commentThreads.list(${moderationStatus})`);
+    pagesFetched += 1;
+    const json = await res.json();
+    const items = json.items ?? [];
+
+    let reachedOlder = false;
+    for (const item of items) {
+      const top = item.snippet?.topLevelComment;
+      const videoId = item.snippet?.videoId ?? top?.snippet?.videoId ?? '';
+      if (top?.id) {
+        const c = normalizeComment(top, { moderationStatus, videoId, isReply: false });
+        const ts = Date.parse(c.updatedAt || c.publishedAt);
+        if (sinceMs !== null && Number.isFinite(ts) && ts < sinceMs) {
+          reachedOlder = true;
+        } else {
+          comments.push(c);
+        }
+      }
+      for (const reply of item.replies?.comments ?? []) {
+        if (!reply?.id) continue;
+        const rc = normalizeComment(reply, { moderationStatus, videoId, isReply: true });
+        const rts = Date.parse(rc.updatedAt || rc.publishedAt);
+        if (sinceMs === null || !Number.isFinite(rts) || rts >= sinceMs) {
+          comments.push(rc);
+        }
+      }
+    }
+
+    pageToken = json.nextPageToken ?? null;
+    if (!pageToken || reachedOlder) break;
+    if (page === maxPages - 1) truncated = true;
+  }
+
+  return { comments, pagesFetched, truncated };
+}
+
+// comments.setModerationStatus (50 units, youtube.force-ssl 필요)
+// 참고: comments.markAsSpam은 YouTube Data API v3에서 2020년 폐기되어 호출하지 않는다.
+// moderationStatus: 'published' | 'heldForReview' | 'rejected'
+// banAuthor: true면 채널에서 작성자 숨기기 (moderationStatus === 'rejected'일 때만 유효)
+export async function setCommentModerationStatus(
+  token,
+  commentId,
+  moderationStatus,
+  { banAuthor = false, fetchImpl = fetch } = {},
+) {
+  if (!VALID_MODERATION_STATUSES.has(moderationStatus)) {
+    throw new Error(`지원하지 않는 moderationStatus: ${moderationStatus}`);
+  }
+  const params = new URLSearchParams({ id: commentId, moderationStatus });
+  if (moderationStatus === 'rejected' && banAuthor) params.set('banAuthor', 'true');
+  const res = await fetchImpl(`${API}/comments/setModerationStatus?${params}`, {
+    method: 'POST',
+    headers: auth(token),
+  });
+  if (!res.ok) throw await apiErrorFromResponse(res, `comments.setModerationStatus(${moderationStatus})`);
+}
