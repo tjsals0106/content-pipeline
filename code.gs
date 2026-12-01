@@ -290,6 +290,10 @@ function processChannel_(file, ch, title, meta, state) {
     log_('ERROR', file.getName(), ch, '생성 본문 첫 줄에 번역 제목(제목: ...)이 없어 원문 제목으로 발행하지 않음. 초안 문서 첫 줄에 "제목: ..."을 넣으면 다음 실행에서 발행만 재시도: ' + (cs.draftUrl || ''), title);
     return 'failed';
   }
+  if (generated.title && !generated.body) {
+    log_('ERROR', file.getName(), ch, '생성 본문에 제목 줄만 있고 본문이 비어 발행하지 않음. 초안 문서에 본문을 채우면 다음 실행에서 발행만 재시도: ' + (cs.draftUrl || ''), title);
+    return 'failed';
+  }
   const pubTitle = generated.title || title;
   const pubBody = generated.title ? generated.body : body;
   let result;
