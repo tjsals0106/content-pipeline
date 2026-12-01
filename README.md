@@ -92,7 +92,7 @@ source: 개인 경험
 1. Apps Script 프로젝트를 만들고 code.gs, publish.gs, instagram.gs, tumblr.gs를 각각 같은 이름의 파일에 붙여넣는다
 2. setupFolders()를 한 번 실행하면 인박스 / templates / 초안 / processed 폴더와 로그 시트가 자동으로 만들어진다
 3. 폴더 위치를 바꾸고 싶으면 CONFIG의 ROOT_NAME을 수정한다. 폴더는 ID가 아니라 이름으로 찾는다
-4. Gemini 자동 생성 모드를 쓸 때만: Script Properties에 GEMINI_API_KEY를 등록한다 (기본 PROMPT_ONLY모드에서는 필요 없다)
+4. Script Properties에 GEMINI_API_KEY(또는 선택한 제공자의 키)를 등록한다. 기본값이 `GEMINI` 모드라 필수다 (`PROMPT_ONLY`로 되돌리면 필요 없다)
 5. installTrigger()를 한 번 실행해 일일 트리거를 등록한다
 
 ## 기대 효과
@@ -110,7 +110,7 @@ source: 개인 경험
 
 2026-11-30 저장소 코드 기준: v0.4 설치·1차 실행과 11/20 naver_blog 첫 루프 실측을 완료했다(위 1회 실측 참고). 실제 Apps Script 배포 상태는 저장소만으로 확인할 수 없다.
 
-현재 `CONFIG.LLM_MODE`는 `PROMPT_ONLY`다. 초안 문서는 프롬프트이며 모든 채널 게시를 생략한다. `IG_CONFIG.MODE`는 `publish`(off 아님), `TUMBLR_CONFIG.STATUS`는 `published`, `WP_CONFIG.STATUS`는 `draft`지만, 완성 글 생성 모드 `GEMINI`일 때만 해당 발행 설정이 적용된다. `GEMINI`로 바꾸기 전 각 채널의 공개 설정과 이미지 URL을 확인한다. 11/30 보완으로 공통 모드 차단 및 Apps Script 자동 발행 최대 2회 재시도를 추가했다. 실제 외부 채널 발행은 이번 코드 수정에서 실행하지 않았다.
+현재 `CONFIG.LLM_MODE`는 `GEMINI`(실행 모드)다. 초안 문서는 완성 글로 생성되고 각 채널의 발행 설정이 그대로 적용된다: `IG_CONFIG.MODE`는 `publish`(실제 게시), `TUMBLR_CONFIG.STATUS`는 `published`(실제 게시), `WP_CONFIG.STATUS`는 `draft`(초안). 12/1 전환: 저장소 `code.gs`를 Apps Script 프로젝트에 다시 붙여넣고 스크립트 속성에 API 키를 등록해야 실제로 적용된다(붙여넣기 전까지 Apps Script는 이전 설정으로 동작). 발행을 멈추려면 `PROMPT_ONLY`로 되돌린다. GEMINI 모드에서는 생성 본문 첫 줄에 `제목: ...`(템플릿 지시대로 다듬거나 번역한 제목)을 받아 발행 제목으로 쓰고 본문에서 뗀다. 제목 번역이 필요한 Tumblr(영어)·WordPress(스페인어)는 이 줄이 없으면 한국어 원문 제목으로 발행하지 않고 ERROR를 남긴다. 초안 문서 첫 줄에 `제목: ...`을 넣으면 다음 실행에서 발행만 재시도한다. 이 차단은 Apps Script 채널에만 적용되며 YouTube에는 영향이 없다.
 
 ## LLM 제공자
 
@@ -127,7 +127,7 @@ source: 개인 경험
 
 ## 유튜브 영상 파이프라인 (GitHub Actions)
 
-실행 환경은 Apps Script와 별개지만, 업로드·공개 진입점은 저장소 `code.gs`의 `LLM_MODE`도 먼저 확인한다. `PROMPT_ONLY`이거나 설정을 읽지 못하면 API 호출 없이 게시를 생략한다. 따라서 YouTube를 재개하려면 저장소도 `GEMINI`여야 하며, Apps Script에만 설정을 바꿔도 Actions에는 반영되지 않는다. 기존 `DRY_RUN`/`YT_PUBLISH_ENABLED` 안전장치는 그대로 유지한다. 실패 영상은 성공 ID/공개 시각이 기록되지 않아 다음 예약 실행 때 다시 대상이 되는 기존 재시도 방식을 유지한다.
+실행 환경과 스위치 모두 Apps Script와 별개다. 업로드·공개 스크립트는 `code.gs`의 `LLM_MODE`를 읽지 않으며, YouTube는 `DRY_RUN`(수동 실행 `dry_run`)과 저장소 변수 `YT_PUBLISH_ENABLED`로만 제어한다. dry_run 실행이나 토큰 없는 채널 스킵은 실행 화면에 `::warning::`으로 남아, 초록 체크인데 아무것도 안 올라간 상황을 바로 알 수 있다. 실패 영상은 성공 ID/공개 시각이 기록되지 않아 다음 예약 실행 때 다시 대상이 되는 기존 재시도 방식을 유지한다.
 
 `videos/` 매니페스트와 GitHub Actions로 세 채널(Seonmin MOV, Meliv Music, Viriditas Worship)에 영상을 unlisted 업로드하고 매주 금요일 21:17 KST에 public으로 전환한다. 설계와 운영은 [docs/youtube-pipeline.md](docs/youtube-pipeline.md) 참고. 또한 매주 월요일 09:13 KST에 세 채널의 공개·보류함 댓글을 정리해 악플을 숨기고 좋은 댓글만 요약하는 파이프라인은 [docs/youtube-comments.md](docs/youtube-comments.md)를 본다.
 

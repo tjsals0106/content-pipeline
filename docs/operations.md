@@ -90,6 +90,8 @@
 
 - `YT_PUBLISH_ENABLED`는 Settings → Secrets and variables → Actions → **Variables**에 둔다(secret 아님). 업로드 테스트와 공개 dry_run 결과를 확인한 뒤 `true`로 설정해 주간 자동 공개를 켠다. 끄려면 변수를 지우거나 `false`로 바꾼다.
 - 공개 수동 실행은 항상 dry_run으로 대상을 먼저 확인한 뒤 실제 실행한다.
+- YouTube 업로드·공개는 Apps Script `code.gs`의 `LLM_MODE`(`PROMPT_ONLY`/`GEMINI`)와 무관하다. 위 두 스위치만 본다.
+- 실제로 올리거나 공개하지 않은 실행은 성공(초록)이어도 `::warning::`을 남긴다: dry_run 실행(`yt-upload dry_run` / `yt-publish dry_run`), 리프레시 토큰 secret이 없는 채널 스킵(`[채널] YT_..._REFRESH_TOKEN 없음`). 금요일 cron 뒤 이 경고가 보이면 `YT_PUBLISH_ENABLED`와 토큰 secret을 확인한다.
 
 ## 6. OAuth 토큰 재발급 (요약)
 

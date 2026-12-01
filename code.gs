@@ -12,7 +12,7 @@
 const CONFIG = {
   ROOT_NAME: '콘텐츠 파이프라인',
   PARENT_NAME: '02_Creative Studio',
-  LLM_MODE: 'PROMPT_ONLY',   // 'PROMPT_ONLY' 또는 'GEMINI'
+  LLM_MODE: 'GEMINI',        // 'PROMPT_ONLY' 또는 'GEMINI'
   DRY_RUN: false,            // true면 초안 생성·processed 이동 없이 로그만 남긴다
   // GEMINI_API_KEY는 코드에 직접 넣지 않는다(하드코딩 금지. 깃허브 공개 대비).
   // 프로젝트 설정 → 스크립트 속성(Script Properties)에 'GEMINI_API_KEY' 이름으로 등록하면
@@ -236,7 +236,7 @@ function processChannel_(file, ch, title, meta, state) {
     const prompt = fillTemplate_(template, meta);
     if (CONFIG.LLM_MODE === 'GEMINI') {
       try {
-        body = withRetry_(function () { return callLLM_(prompt); }, ch);
+        body = withRetry_(function () { return callLLM_(prompt + TITLE_FORMAT_NOTICE); }, ch);
       } catch (e) {
         log_('ERROR', file.getName(), ch, e.message, title, e.retries || 0);
         return 'failed'; // 이 채널은 건너뛰고 나머지 채널은 계속 처리
@@ -284,10 +284,22 @@ function processChannel_(file, ch, title, meta, state) {
       savePubState_(file, state);
     },
   });
+  // 생성 본문 첫 줄의 '제목: ...'을 발행 제목으로 쓰고 본문에서 뗀다. 번역 제목이 필요한 채널은 없으면 원문 제목으로 발행하지 않는다.
+  const generated = splitGeneratedTitle_(body);
+  if (!generated.title && TRANSLATED_TITLE_CHANNELS.indexOf(ch) !== -1) {
+    log_('ERROR', file.getName(), ch, '생성 본문 첫 줄에 번역 제목(제목: ...)이 없어 원문 제목으로 발행하지 않음. 초안 문서 첫 줄에 "제목: ..."을 넣으면 다음 실행에서 발행만 재시도: ' + (cs.draftUrl || ''), title);
+    return 'failed';
+  }
+  if (generated.title && !generated.body) {
+    log_('ERROR', file.getName(), ch, '생성 본문에 제목 줄만 있고 본문이 비어 발행하지 않음. 초안 문서에 본문을 채우면 다음 실행에서 발행만 재시도: ' + (cs.draftUrl || ''), title);
+    return 'failed';
+  }
+  const pubTitle = generated.title || title;
+  const pubBody = generated.title ? generated.body : body;
   let result;
   try {
     // publish_ 내부의 채널 필터에 따라 지원하지 않는 채널은 건너뛴다.
-    result = publishWithRetry_(ch, title, body, pubMeta, file.getName());
+    result = publishWithRetry_(ch, pubTitle, pubBody, pubMeta, file.getName());
   } catch (e) {
     pubMeta.onPublishFailed();
     log_('ERROR', file.getName(), ch, '발행 실패 (최대 2회 재시도 종료): ' + e.message + ' (다음 실행에서 발행만 재시도)', title, e.retries || 0);
@@ -368,6 +380,19 @@ function publishWithRetry_(channel, title, body, meta, fileName) {
 }
 
 // ---------- 헬퍼 ----------
+
+// GEMINI 모드 출력 형식: 첫 줄에 템플릿 지시대로 다듬은(번역한) 제목을 따로 받아 발행 제목으로 쓴다.
+const TITLE_FORMAT_NOTICE = '\n\n[출력 형식] 첫 줄에는 "제목: " 뒤에 위 제목 지시대로 다듬은 최종 제목만 쓰고(번역 지시가 있으면 번역한 제목), 빈 줄 다음부터 본문을 쓴다. 본문에 제목을 다시 쓰지 않는다.';
+// 템플릿이 제목 번역을 지시하는 자동 발행 채널. 번역 제목이 없으면 발행하지 않는다.
+const TRANSLATED_TITLE_CHANNELS = ['tumblr', 'wordpress'];
+
+// 본문 첫 줄이 '제목: ...'(앞의 # 허용)이면 { title, body }로 나눈다. 없으면 title은 ''.
+function splitGeneratedTitle_(text) {
+  const lines = String(text || '').replace(/^\s+/, '').split('\n');
+  const m = lines[0].match(/^\s*(?:#+\s*)?(?:\*\*)?\s*(?:제목|title)\s*(?:\*\*)?\s*[:：]\s*(.+?)\s*(?:\*\*)?\s*$/i);
+  if (!m || !m[1].replace(/\*/g, '').trim()) return { title: '', body: String(text || '') };
+  return { title: m[1].replace(/\*/g, '').trim(), body: lines.slice(1).join('\n').trim() };
+}
 
 const PROMPT_ONLY_MARKER = '[PROMPT_ONLY 모드] 위 프롬프트를 챗봇에 붙여넣어';
 const PROMPT_ONLY_NOTICE = '\n\n---\n\n' + PROMPT_ONLY_MARKER + ' 초안을 만든 뒤 이 문서를 교체하세요. 이 줄부터는 복사하지 마세요.';

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CHANNELS, CHANNEL_KEYS, channelRefreshToken, expectedChannelId } from './lib/channels.mjs';
-import { canPublishContent, QuotaExceededError, getAccessToken, requireEnv } from './lib/google.mjs';
+import { QuotaExceededError, getAccessToken, requireEnv } from './lib/google.mjs';
 import { listManifestFiles, loadManifest, validateManifests, videosDir, writeManifestFields } from './lib/manifest.mjs';
 import { resolveDriveFile, downloadDriveFile } from './lib/drive.mjs';
 import { buildInsertBody, getMyChannel, listRecentUploads, resumableUpload } from './lib/youtube.mjs';
@@ -45,10 +45,10 @@ export function parseDailyLimit(value) {
 }
 
 export async function runUpload({
-  args = [], env = process.env, fetchImpl = fetch, now = () => new Date(), sleep, probe = probeVideo, tmpDir, canPublish = canPublishContent,
+  args = [], env = process.env, fetchImpl = fetch, now = () => new Date(), sleep, probe = probeVideo, tmpDir,
 } = {}) {
-  if (!canPublish()) return 0;
   const dryRun = env.DRY_RUN === 'true';
+  if (dryRun) console.warn('::warning::yt-upload dry_run: 업로드·기록을 하지 않습니다');
   const all = listManifestFiles(videosDir(env)).map(loadManifest);
   const targetsArg = args.filter(Boolean).map((a) => path.resolve(a));
   for (const t of targetsArg) if (!all.some((m) => m.file === t)) all.push(loadManifest(t));
@@ -88,7 +88,7 @@ export async function runUpload({
     const list = selected.filter((m) => m.data.channel === key);
     if (!list.length) continue;
     if (!channelRefreshToken(key, env)) {
-      console.log(`[${CHANNELS[key].name}] ${CHANNELS[key].tokenEnv} 없음: ${list.length}편 스킵`);
+      console.warn(`::warning::[${CHANNELS[key].name}] ${CHANNELS[key].tokenEnv} 없음: ${list.length}편 업로드 스킵`);
       for (const m of list) setRow(m, '스킵', { note: `토큰 없음 (${CHANNELS[key].tokenEnv})` });
       continue;
     }

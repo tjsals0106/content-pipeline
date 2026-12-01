@@ -8,16 +8,7 @@ import { parseDailyLimit, runUpload as runUploadImpl } from '../upload.mjs';
 import { buildInsertBody, resumableUpload } from '../lib/youtube.mjs';
 import { VALID, tmpVideosDir } from './helpers.mjs';
 
-// 기존 발행 동작 테스트는 완성 글 모드를 주입하고, 차단 경로는 별도로 검증한다.
-const runUpload = (opts = {}) => runUploadImpl({ canPublish: () => true, ...opts });
-
-test('완성 글 생성 모드가 아니면 API 호출 전에 게시 생략', async () => {
-  let calls = 0;
-  const result = await runUploadImpl({ canPublish: () => false,
-    fetchImpl: async () => { calls += 1; throw new Error('API 호출 금지'); } });
-  assert.equal(result, 0);
-  assert.equal(calls, 0);
-});
+const runUpload = runUploadImpl;
 
 const json = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
 const quota = () => json(403, { error: { code: 403, message: 'quota', errors: [{ reason: 'quotaExceeded' }] } });
@@ -226,4 +217,20 @@ test('결과 파일을 쓸 수 없어도 업로드 성공 상태(0) 유지', asy
   const code = await runUpload(opts({ ...baseEnv(dir), YT_RESULT_FILE: '/nonexistent-dir/yt/r.json' }, fetchImpl));
   assert.equal(code, 0);
   assert.ok(YAML.parse(fs.readFileSync(path.join(dir, 'a.yml'), 'utf8')).youtube_id);
+});
+
+test('code.gs LLM_MODE와 무관하게 동작하고 dry_run·토큰 없음 스킵은 ::warning::으로 남김', async () => {
+  const src = fs.readFileSync(new URL('../upload.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /LLM_MODE|code\.gs/);
+  const dir = tmpVideosDir({ 'a.yml': VALID, 'b.yml': meliv });
+  const { fetchImpl, calls } = fakeGoogle();
+  const warns = [];
+  const orig = console.warn;
+  console.warn = (m) => warns.push(String(m));
+  try {
+    assert.equal(await runUpload(opts({ ...baseEnv(dir), DRY_RUN: 'true' }, fetchImpl)), 0);
+  } finally { console.warn = orig; }
+  assert.equal(calls.length, 0);
+  assert.ok(warns.some((w) => w.startsWith('::warning::yt-upload dry_run')));
+  assert.ok(warns.some((w) => w.startsWith('::warning::[Meliv Music]') && w.includes('YT_MELIV_REFRESH_TOKEN')));
 });
