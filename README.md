@@ -110,7 +110,7 @@ source: 개인 경험
 
 2026-11-30 저장소 코드 기준: v0.4 설치·1차 실행과 11/20 naver_blog 첫 루프 실측을 완료했다(위 1회 실측 참고). 실제 Apps Script 배포 상태는 저장소만으로 확인할 수 없다.
 
-현재 `CONFIG.LLM_MODE`는 `GEMINI`(실행 모드)다. 초안 문서는 완성 글로 생성되고 각 채널의 발행 설정이 그대로 적용된다: `IG_CONFIG.MODE`는 `publish`(실제 게시), `TUMBLR_CONFIG.STATUS`는 `published`(실제 게시), `WP_CONFIG.STATUS`는 `draft`(초안). 12/1 전환: 저장소 `code.gs`를 Apps Script 프로젝트에 다시 붙여넣고 스크립트 속성에 API 키를 등록해야 실제로 적용된다(붙여넣기 전까지 Apps Script는 이전 설정으로 동작). 발행을 멈추려면 `PROMPT_ONLY`로 되돌린다. 이 차단은 Apps Script 채널에만 적용되며 YouTube에는 영향이 없다.
+현재 `CONFIG.LLM_MODE`는 `GEMINI`(실행 모드)다. 초안 문서는 완성 글로 생성되고 각 채널의 발행 설정이 그대로 적용된다: `IG_CONFIG.MODE`는 `publish`(실제 게시), `TUMBLR_CONFIG.STATUS`는 `published`(실제 게시), `WP_CONFIG.STATUS`는 `draft`(초안). 12/1 전환: 저장소 `code.gs`를 Apps Script 프로젝트에 다시 붙여넣고 스크립트 속성에 API 키를 등록해야 실제로 적용된다(붙여넣기 전까지 Apps Script는 이전 설정으로 동작). 발행을 멈추려면 `PROMPT_ONLY`로 되돌린다. GEMINI 모드에서는 생성 본문 첫 줄에 `제목: ...`(템플릿 지시대로 다듬거나 번역한 제목)을 받아 발행 제목으로 쓰고 본문에서 뗀다. 제목 번역이 필요한 Tumblr(영어)·WordPress(스페인어)는 이 줄이 없으면 한국어 원문 제목으로 발행하지 않고 ERROR를 남긴다. 초안 문서 첫 줄에 `제목: ...`을 넣으면 다음 실행에서 발행만 재시도한다. 이 차단은 Apps Script 채널에만 적용되며 YouTube에는 영향이 없다.
 
 ## LLM 제공자
 
