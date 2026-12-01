@@ -96,7 +96,7 @@
 | `YT_VIRIDITAS_REFRESH_TOKEN` | 채널별 | Viriditas Worship 채널 토큰 |
 | `LOG_SHEET_WEBHOOK_URL` | 선택 | 로그 시트 웹앱(Apps Script) 엔드포인트 URL. 없으면 전송 단계를 건너뛴다 (10장) |
 
-채널 토큰이 비어 있으면 그 채널은 실패가 아니라 **스킵**하고 로그·Step Summary에 "토큰 없음"으로 남긴다. 토큰을 등록하면 다음 실행부터 자동으로 그 채널이 켜진다.
+채널 토큰이 비어 있으면 그 채널은 실패가 아니라 **스킵**하고 로그·Step Summary에 "토큰 없음"으로 남기며, 실행 화면에 `::warning::`도 남긴다. YouTube 파이프라인은 Apps Script `code.gs`의 `LLM_MODE`를 읽지 않는다(실행 여부는 `DRY_RUN`·`YT_PUBLISH_ENABLED`만으로 정한다). 토큰을 등록하면 다음 실행부터 자동으로 그 채널이 켜진다.
 
 ### 3.3 Repository variables (선택)
 

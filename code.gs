@@ -12,7 +12,7 @@
 const CONFIG = {
   ROOT_NAME: '콘텐츠 파이프라인',
   PARENT_NAME: '02_Creative Studio',
-  LLM_MODE: 'PROMPT_ONLY',   // 'PROMPT_ONLY' 또는 'GEMINI'
+  LLM_MODE: 'GEMINI',        // 'PROMPT_ONLY' 또는 'GEMINI'
   DRY_RUN: false,            // true면 초안 생성·processed 이동 없이 로그만 남긴다
   // GEMINI_API_KEY는 코드에 직접 넣지 않는다(하드코딩 금지. 깃허브 공개 대비).
   // 프로젝트 설정 → 스크립트 속성(Script Properties)에 'GEMINI_API_KEY' 이름으로 등록하면

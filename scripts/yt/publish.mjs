@@ -2,7 +2,7 @@
 // 업로드된(unlisted) 영상 중 공개 주차가 된 것을 public으로 전환하고 published_at을 기록한다.
 import { pathToFileURL } from 'node:url';
 import { CHANNELS, CHANNEL_KEYS, channelRefreshToken, expectedChannelId } from './lib/channels.mjs';
-import { canPublishContent, QuotaExceededError, getAccessToken } from './lib/google.mjs';
+import { QuotaExceededError, getAccessToken } from './lib/google.mjs';
 import { listManifestFiles, loadManifest, validateManifests, videosDir, writeManifestFields } from './lib/manifest.mjs';
 import { getMyChannel, listVideoStatuses, setPublic } from './lib/youtube.mjs';
 import { kstIsoWeek } from './lib/time.mjs';
@@ -15,9 +15,9 @@ export function selectDue(manifests, currentWeek) {
     .sort((a, b) => String(a.data.uploaded_at).localeCompare(String(b.data.uploaded_at)) || a.name.localeCompare(b.name));
 }
 
-export async function runPublish({ env = process.env, fetchImpl = fetch, now = () => new Date(), canPublish = canPublishContent } = {}) {
-  if (!canPublish()) return 0;
+export async function runPublish({ env = process.env, fetchImpl = fetch, now = () => new Date() } = {}) {
   const dryRun = env.DRY_RUN !== 'false';
+  if (dryRun) console.warn('::warning::yt-publish dry_run: 공개 전환·기록을 하지 않습니다 (cron은 YT_PUBLISH_ENABLED=true일 때만 실제 공개)');
   const parsedBatch = Number.parseInt(env.PUBLISH_BATCH_SIZE || '10', 10);
   const batch = Number.isInteger(parsedBatch) && parsedBatch > 0 ? parsedBatch : 10;
   if (batch !== parsedBatch) console.warn(`PUBLISH_BATCH_SIZE 값(${env.PUBLISH_BATCH_SIZE})이 올바르지 않아 10으로 처리`);
@@ -45,7 +45,7 @@ export async function runPublish({ env = process.env, fetchImpl = fetch, now = (
       const list = due.filter((m) => m.data.channel === key);
       if (!list.length) continue;
       if (!channelRefreshToken(key, env)) {
-        console.log(`[${ch.name}] ${ch.tokenEnv} 없음: ${list.length}편 스킵`);
+        console.warn(`::warning::[${ch.name}] ${ch.tokenEnv} 없음: ${list.length}편 공개 스킵`);
         for (const m of list) row(m, '스킵', `토큰 없음 (${ch.tokenEnv})`);
         continue;
       }
